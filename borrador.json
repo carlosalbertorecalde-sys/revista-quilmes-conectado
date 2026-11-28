@@ -1,5 +1,17 @@
 {
-  "_pages": 14,
+  "1": {
+    "name": "QC_ARTICULO_Prueba_Imagen-1",
+    "image": "anuncios/auto-29192e6b-cf99-463d-a497-c95f2d8e71b5-1.webp"
+  },
+  "2": {
+    "name": "QC_ARTICULO_Prueba_Imagen",
+    "image": "anuncios/auto-29192e6b-cf99-463d-a497-c95f2d8e71b5-2.webp"
+  },
+  "7": {
+    "name": "QC_PUBLICIDAD_Prueba",
+    "image": "anuncios/auto-29192e6b-cf99-463d-a497-c95f2d8e71b5-7.webp"
+  },
+  "_pages": 10,
   "_layouts": {
     "1": 2,
     "2": 2,
@@ -10,11 +22,7 @@
     "7": 2,
     "8": 2,
     "9": 2,
-    "10": 2,
-    "11": 2,
-    "12": 2,
-    "13": 2,
-    "14": 2
+    "10": 2
   },
   "_reservedPages": [
     3,
@@ -23,5 +31,6 @@
     6,
     9,
     10
-  ]
+  ],
+  "_articles": {}
 }
