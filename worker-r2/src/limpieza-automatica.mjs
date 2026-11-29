@@ -1,14 +1,15 @@
 import {planLimpieza} from "./limpieza.mjs";
-import {edicionesGit,inventarioObjetos} from "./revision.mjs";
+import {inventarioObjetos} from "./revision.mjs";
+import {leerManifiestosGit} from "./lectura-git-segura.mjs";
 const DAY=86400000,KEY=/^qc\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
 const canon=x=>JSON.stringify(x,(_k,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
 export async function leerEdicionesSeguras(fetcher=(url,init)=>globalThis.fetch(url,init)){
- const git=await edicionesGit((url,init)=>fetcher(url,{...init,headers:{Accept:"application/json","User-Agent":"Quilmes-Conectado","Cache-Control":"no-cache"}}));
+ const git=await leerManifiestosGit(fetcher);
  const pages=await Promise.all(["anuncios.json","borrador.json"].map(async p=>{
   const r=await fetcher("https://revista-quilmes-conectado.pages.dev/"+p+"?qc_limpieza="+Date.now(),{headers:{Accept:"application/json","User-Agent":"Quilmes-Conectado","Cache-Control":"no-cache"},redirect:"manual"});
-  if(!r.ok)throw Error("Pages no disponible");return r.json();
+  if(!r.ok)throw Error("pages-http-"+r.status);return r.json();
  }));
- if(canon(git.manifests)!==canon(pages))throw Error("Ediciones no coinciden");
+ if(canon(git.manifests)!==canon(pages))throw Error("ediciones-no-coinciden");
  return git;
 }
 function plan(ms,objects,now){

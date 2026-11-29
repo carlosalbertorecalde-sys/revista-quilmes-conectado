@@ -27,7 +27,7 @@ export class CuotaQC {
       }
       if(request.method==="POST"&&path==="/aviso-github")return Response.json(await this.control.avisoGitHub());
       if(request.method==="GET"&&path==="/mantenimiento/verificar-lectura"){
-        try{await leerEdicionesSeguras();return Response.json({coinciden:true})}catch{return Response.json({coinciden:false},503)}
+        try{await leerEdicionesSeguras();return Response.json({coinciden:true})}catch(e){const msg=String(e?.message||"");const motivo=/^(github-(?:red|sha|http-\d{3})|git-(?:refs-(?:http-\d{3}|tipo|tamano)|manifiesto-http-\d{3})|referencias-(?:invalidas|incompletas|duplicadas)|pages-http-\d{3}|ediciones-no-coinciden)$/.test(msg)?msg:"lectura-no-confirmada";return Response.json({coinciden:false,motivo},503)}
       }
       if(request.method==="GET"&&path==="/mantenimiento/diagnostico")return Response.json(await diagnosticoLectura());
       if(request.method==="GET"&&path==="/mantenimiento/estado")return Response.json(await this.control.estadoMantenimiento());
