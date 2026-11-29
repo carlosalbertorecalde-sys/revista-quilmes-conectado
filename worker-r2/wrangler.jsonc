@@ -29,5 +29,13 @@
     "crons": [
       "*/15 * * * *"
     ]
+  },
+  "previews": {
+    "vars": {
+      "QC_ACTIVAR": "0",
+      "QC_MONITOR_ACTIVO": "0",
+      "QC_AVISOS_ACTIVOS": "0",
+      "QC_REVISION_ACTIVA": "0"
+    }
   }
 }
