@@ -1,0 +1,51 @@
+name: Limpieza segura de imágenes
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/limpiar-imagenes.py'
+      - '.github/workflows/limpieza-imagenes.yml'
+  schedule:
+    - cron: '25 6 * * *'
+  workflow_dispatch:
+    inputs:
+      aplicar:
+        description: 'Eliminar imágenes obsoletas (desmarcado = solo informe)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: limpieza-imagenes
+  cancel-in-progress: false
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 scripts/limpiar-imagenes.py --self-test
+      - run: python3 scripts/limpiar-imagenes.py
+  limpiar:
+    needs: verificar
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.aplicar == true))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: python3 scripts/limpiar-imagenes.py --self-test
+      - run: python3 scripts/limpiar-imagenes.py --apply
+      - name: Guardar cambios sin forzar la rama
+        run: |
+          set -euo pipefail
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Limpieza automática de imágenes sin referencias'
+          git push origin HEAD:refs/heads/main
