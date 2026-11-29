@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -31,7 +31,7 @@ jobs:
           python3 - <<'PY'
           import json,os,pathlib,urllib.request
           p=pathlib.Path("worker-r2")
-          assert (p/"OIDC-REQUEST").read_text().strip()=="ENABLE_OIDC_MONITOR_ONLY"
+          assert (p/"OIDC-REQUEST").read_text().strip()=="ENABLE_OIDC_MONITOR_RETRY"
           cfg=json.loads((p/"wrangler.active.jsonc").read_text())
           assert cfg["name"]=="revista-quilmes-r2" and cfg["vars"]=={"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}
           assert cfg["triggers"]=={"crons":["*/15 * * * *"]}
@@ -51,7 +51,7 @@ jobs:
           PY
           rollback() {
             echo "::error::Verificacion fallida; restaurando codigo previo con cuota activa"
-            git show HEAD^:worker-r2/src/worker.mjs > worker-r2/src/worker.mjs
+            git show a97e25a4bf8ff152373f23c3584a9610d4ac5eea:worker-r2/src/worker.mjs > worker-r2/src/worker.mjs
             npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.active.jsonc
           }
           trap rollback ERR
@@ -59,18 +59,26 @@ jobs:
           python3 - <<'PY'
           import json,urllib.request,urllib.error,time
           base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
-          for i in range(10):
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(path,method="GET"):
+              req=urllib.request.Request(base+path,headers={"User-Agent":"Mozilla/5.0","Accept":"application/json"},method=method,data=b"" if method=="POST" else None)
               try:
-                  with urllib.request.urlopen(base+"/health",timeout=15) as r:d=json.load(r)
-                  assert d["cargasHabilitadas"] and d["control"] and d["vinculacion"]
-                  req=urllib.request.Request(base+"/monitor/github",method="POST",data=b"")
-                  try:
-                      urllib.request.urlopen(req,timeout=15)
-                  except urllib.error.HTTPError as e:
-                      if e.code==401:
-                          print("Cuota activa y endpoint de avisos rechaza acceso sin identidad")
-                          break
-              except Exception: pass
+                  with op.open(req,timeout=15) as r:return r.status,json.load(r)
+              except urllib.error.HTTPError as e:
+                  try:d=json.load(e)
+                  except Exception:d={}
+                  return e.code,d
+          for i in range(12):
+              try:
+                  status,d=call("/health")
+                  code,reply=call("/monitor/github","POST")
+                  print("Intento",i+1,"health",status,"monitor sin identidad",code,"control",d.get("control"),"activo",d.get("cargasHabilitadas"))
+                  if status==200 and d.get("cargasHabilitadas") is True and d.get("control") is True and d.get("vinculacion") is True and code==401 and reply.get("error")=="No autorizado":
+                      print("Cuota activa y endpoint de avisos rechaza acceso sin identidad")
+                      break
+              except Exception as e:print("Comprobacion transitoria",type(e).__name__)
               time.sleep(6)
           else:raise SystemExit("No se verifico el monitor")
           PY
