@@ -32,7 +32,7 @@ jobs:
           python3 - <<'PY'
           import json,os,pathlib,urllib.request
           p=pathlib.Path("worker-r2")
-          assert (p/"READ-DIAGNOSTIC-REQUEST").read_text().strip()=="READ_COMPATIBILITY"
+          assert (p/"READ-DIAGNOSTIC-REQUEST").read_text().strip()=="READ_COMPATIBILITY_TESTED"
           c=json.loads((p/"wrangler.active.jsonc").read_text())
           assert c["name"]=="revista-quilmes-r2" and c["vars"]=={"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}
           assert c["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-imagenes"}]
