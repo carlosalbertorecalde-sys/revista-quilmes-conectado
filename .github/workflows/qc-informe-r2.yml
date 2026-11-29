@@ -50,7 +50,12 @@ jobs:
           else:
               print("Limpieza automática:",auto.get("estado"),"candidatos:",auto.get("candidatos"),"eliminados:",auto.get("eliminados"))
               age=time.time()*1000-auto.get("at",0)
-              if auto.get("estado")!="verificada" or age>36*3600000 or age<0:sys.exit("Limpieza suspendida o sin revisión reciente; no forzar borrados")
+              if auto.get("estado")!="verificada" or age>36*3600000 or age<0:
+                  diag=call(base+"/monitor/diagnostico",auth)
+                  for location in ("edge","control"):
+                      component=diag.get(location,{})
+                      print("Diagnóstico de lectura",location,"coincidencia:",component.get("coinciden"),"respuestas:",json.dumps({k:v.get("status",v.get("error","")) for k,v in component.items() if isinstance(v,dict)}))
+                  sys.exit("Limpieza suspendida o sin revisión reciente; no forzar borrados")
           head=git("git/ref/heads/main")["object"]["sha"]
           manifests=[json.loads(base64.b64decode(git("contents/"+p+"?ref="+head)["content"])) for p in ("anuncios.json","borrador.json")]
           import time
