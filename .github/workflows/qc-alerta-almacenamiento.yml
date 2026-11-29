@@ -25,7 +25,7 @@ jobs:
       - name: Consultar monitor privado y verificar inventario
         env:
           QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
-          QC_TEST_NOTICE: ${{ inputs.prueba_notificacion || false }}
+          QC_TEST_NOTICE: ${{ inputs.prueba_notificacion || (github.event_name == 'push' && github.event.head_commit.message == 'QC: prueba unica de aviso de almacenamiento') }}
         shell: bash
         run: |
           set -euo pipefail
