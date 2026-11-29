@@ -1,3 +1,4 @@
+import { limpiezaSegura } from "./limpieza-automatica.mjs";
 import { evaluarEspacio } from "./cuota.mjs";
 import { reconciliarEstado } from "./operaciones.mjs";
 import { decidirAviso } from "./monitor.mjs";
@@ -66,10 +67,12 @@ export class ControlCarga {
       return {revisado:true,bytes};
     });
   }
+  async limpiezaAutomatica(now=Date.now()){return this.serial(()=>limpiezaSegura(this.store,this.bucket,now))}
   async estadoMantenimiento(){
     return this.serial(async()=>{
       const dia=await this.store.get("ultimaRevision"),r=await this.store.get("revisionLimpieza");
-      return {ultimaConciliacion:dia||null,revision:r?{at:r.at,protegidos:r.protegidos,candidatos:Object.keys(r.first).length,confirmados:r.confirmados.length,soloInforme:true}:null};
+      const auto=await this.store.get("limpiezaAutoV1");
+      return {ultimaConciliacion:dia||null,automatica:auto?.status||null,revision:r?{at:r.at,protegidos:r.protegidos,candidatos:Object.keys(r.first).length,confirmados:r.confirmados.length,soloInforme:true}:null};
     });
   }
   async revisarLimpieza(now=Date.now(),snapshot=null){

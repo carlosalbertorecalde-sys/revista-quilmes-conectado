@@ -1,0 +1,87 @@
+name: QC activar limpieza R2 con cuarentena
+on:
+  push:
+    branches: [feature/r2-activacion-segura]
+    paths: [worker-r2/CLEANUP-REQUEST]
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2/tests/*.test.mjs && node --check worker-r2/src/worker.mjs
+      - name: Activar cron con cuarentena inicial de siete días
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+          QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request
+          p=pathlib.Path("worker-r2")
+          assert (p/"CLEANUP-REQUEST").read_text().strip()=="QUARANTINE_7_DAYS"
+          c=json.loads((p/"wrangler.cleanup.jsonc").read_text())
+          assert c["name"]=="revista-quilmes-r2" and c["vars"]=={"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0","QC_LIMPIEZA_AUTOMATICA":"1"}
+          assert c["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-imagenes"}]
+          assert c["durable_objects"]=={"bindings":[{"name":"QC_CUOTA","class_name":"CuotaQC"}]}
+          assert c["triggers"]=={"crons":["*/15 * * * *"]} and not c.get("routes")
+          assert 32<=len(os.environ.get("QC_MONITOR_SECRET",""))<=256
+          u="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/revista-quilmes-r2/settings"
+          q=urllib.request.Request(u,headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+          with urllib.request.urlopen(q,timeout=20) as r:d=json.load(r)
+          b={x["name"]:x for x in d["result"]["bindings"]}
+          assert d["success"] and b["QC_ACTIVAR"].get("text")=="1" and b["QC_IMAGENES"].get("bucket_name")=="quilmes-conectado-imagenes"
+          assert b["QC_MONITOR_SECRET"].get("type")=="secret_text" and b["QC_PREVIEW_SECRET"].get("type")=="secret_text"
+          assert b.get("QC_LIMPIEZA_AUTOMATICA",{}).get("text")!="1"
+          print("Cuarentena inicial y protecciones verificadas")
+          PY
+          rollback() {
+            echo "::error::Comprobación del servicio fallida; restaurar versión anterior sin limpieza"
+            git show b7a9935727daba798194d40fe2ccda66cfaf3e3b:worker-r2/src/worker.mjs > worker-r2/src/worker.mjs
+            git show b7a9935727daba798194d40fe2ccda66cfaf3e3b:worker-r2/src/control.mjs > worker-r2/src/control.mjs
+            git show b7a9935727daba798194d40fe2ccda66cfaf3e3b:worker-r2/src/operaciones.mjs > worker-r2/src/operaciones.mjs
+            npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.active.jsonc
+          }
+          trap rollback ERR
+          npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.cleanup.jsonc
+          python3 -u - <<'PY'
+          import json,os,urllib.request,urllib.error,time
+          base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(path,auth=True,method="GET"):
+              h={"User-Agent":"Mozilla/5.0","Accept":"application/json"}
+              if auth:h["Authorization"]="Bearer "+os.environ["QC_MONITOR_SECRET"]
+              try:
+                  with op.open(urllib.request.Request(base+path,headers=h,method=method,data=b"" if method=="POST" else None),timeout=25) as r:return r.status,json.load(r)
+              except urllib.error.HTTPError as e:return e.code,{}
+          for i in range(8):
+              try:
+                  h,health=call("/health",False)
+                  s,state=call("/monitor/estado")
+                  m,maintenance=call("/monitor/mantenimiento")
+                  denied,_=call("/monitor/mantenimiento/automatico",True,"POST")
+                  public,_=call("/mantenimiento/automatico",False,"POST")
+                  print("Comprobacion",i+1,h,s,m,denied,public)
+                  if h==200 and health.get("cargasHabilitadas") is True and s==200 and state.get("limite")==9000000000 and m==200 and "automatica" in maintenance and denied==404 and public==404:
+                      print("Cuota activa; borrado no expuesto públicamente; bytes:",state["bytes"])
+                      break
+              except Exception as e:print(type(e).__name__)
+              time.sleep(5)
+          else:raise SystemExit("Servicio no verificado")
+          PY
+          trap - ERR

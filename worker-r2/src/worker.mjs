@@ -31,6 +31,10 @@ export class CuotaQC {
         const input=await request.json();
         return Response.json(await this.control.revisarLimpieza(Date.now(),input));
       }
+      if(request.method==="POST"&&path==="/mantenimiento/automatico"){
+        if(this.env.QC_LIMPIEZA_AUTOMATICA!=="1")return Response.json({habilitada:false});
+        return Response.json(await this.control.limpiezaAutomatica());
+      }
       if(request.method==="POST"&&path==="/mantenimiento"){
         const r=await this.control.reconciliar();
         const avisos=this.env.QC_AVISOS_ACTIVOS==="1"?await this.control.procesarAvisos(a=>enviarAviso(this.env,a)):{enviados:0};
@@ -57,7 +61,7 @@ export default {
  async scheduled(controller,env,ctx){
   if(env.QC_ACTIVAR!=="1")return;
   const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
-  ctx.waitUntil((async()=>{const r=await stub.fetch("https://interno/mantenimiento",{method:"POST"});if(!r.ok)throw Error("Mantenimiento R2 no confirmado")})());
+  ctx.waitUntil((async()=>{const r=await stub.fetch("https://interno/mantenimiento",{method:"POST"});if(!r.ok)throw Error("Mantenimiento R2 no confirmado");if(env.QC_LIMPIEZA_AUTOMATICA==="1"){const c=await stub.fetch("https://interno/mantenimiento/automatico",{method:"POST"});if(!c.ok)throw Error("Limpieza R2 no confirmada")}})());
  },
  async fetch(request,env){
   const url=new URL(request.url),p=url.pathname,method=request.method;
