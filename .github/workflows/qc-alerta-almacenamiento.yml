@@ -1,16 +1,6 @@
 name: Quilmes Conectado - alerta de almacenamiento
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/qc-alerta-almacenamiento.yml]
   workflow_dispatch:
-    inputs:
-      prueba_notificacion:
-        description: "Generar aviso de prueba, sin alterar el almacenamiento"
-        type: boolean
-        default: false
-  schedule:
-    - cron: '17,47 * * * *'
 permissions:
   contents: read
   id-token: write
