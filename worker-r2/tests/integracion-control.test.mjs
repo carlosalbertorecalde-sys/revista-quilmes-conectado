@@ -41,6 +41,11 @@ test("bloqueo de 9 GB antes de escribir y sin consumir operación R2",async()=>{
  assert.equal(f.writes(),0);
  assert.equal(await f.storage.get("operaciones"),undefined);
  assert.equal((await f.storage.get("cuota")).bytes,9000000000-12);
+ assert.deepEqual(await (await f.quota.fetch(request("/aviso-github","POST"))).json(),{notify:true,level:9});
+ assert.deepEqual(await (await f.quota.fetch(request("/aviso-github","POST"))).json(),{notify:false,level:0});
+ await f.quota.control.reconciliar();
+ assert.equal((await f.storage.get("cuota")).bloqueoBytes,undefined);
+ assert.deepEqual(await (await f.quota.fetch(request("/aviso-github","POST"))).json(),{notify:false,level:0});
 });
 test("dos cargas simultáneas: solo una entra, se puede recuperar su contenido",async()=>{
  const f=fixture(9000000000-20);

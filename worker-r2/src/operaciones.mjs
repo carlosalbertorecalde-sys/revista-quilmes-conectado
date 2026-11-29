@@ -23,5 +23,7 @@ export function reconciliarEstado(s,bytes){
  if(!s||s.version!==1||!Array.isArray(s.avisos)||!Number.isSafeInteger(bytes)||bytes<0)throw Error("Inventario inválido");
  const avisos=[...s.avisos];
  for(const umbral of [7000000000,8000000000])if(bytes>=umbral&&!avisos.some(a=>a.umbral===umbral))avisos.push({umbral,bytes,estado:"pendiente"});
- return {...s,bytes,avisos};
+ const next={...s,bytes,avisos};
+ if(next.bloqueoBytes!==undefined&&bytes<next.bloqueoBytes)delete next.bloqueoBytes;
+ return next;
 }

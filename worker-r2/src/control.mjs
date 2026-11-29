@@ -10,7 +10,7 @@ export function reservar(estado,bytes){
   if(!r.permitido)return {estado,resultado:r};
   const avisos=[...estado.avisos];
   for(const limite of [7000000000,8000000000])if(estado.bytes<limite&&r.proyectado>=limite&&!avisos.some(a=>a.umbral===limite))avisos.push({umbral:limite,bytes:r.proyectado,estado:"pendiente"});
-  return {estado:{version:1,bytes:r.proyectado,avisos},resultado:r};
+  return {estado:{...estado,version:1,bytes:r.proyectado,avisos},resultado:r};
 }
 export async function inventariar(bucket){
   let bytes=0,cursor,seen=new Set();
@@ -41,7 +41,11 @@ export class ControlCarga {
     await this.estado();
     return this.serial(async()=>{
       const s=await this.store.get("cuota"),next=reservar(s,data.byteLength),r=next.resultado;
-      if(!r.permitido)return {ok:false,status:507,...r};
+      if(!r.permitido){
+        // Registrar el rechazo sin reservar bytes ni consumir operaciones R2.
+        if(s.bloqueoBytes===undefined)await this.store.put("cuota",{...s,bloqueoBytes:s.bytes});
+        return {ok:false,status:507,...r};
+      }
       await this.store.put("cuota",next.estado);
       // Mantener el mutex durante el PUT: no reconciliar reservas activas.
       const stored=await this.bucket.put(key,data,{onlyIf:{etagDoesNotMatch:"*"},httpMetadata:{contentType:"image/webp"}});
@@ -78,7 +82,8 @@ export class ControlCarga {
     await this.estado();
     return this.serial(async()=>{
       const s=await this.store.get("cuota"),prev=await this.store.get("avisoGitHub");
-      const r=decidirAviso(s.bytes,prev,now);
+      // Un intento rechazado también debe activar el aviso preventivo de nivel 9.
+      const r=decidirAviso(s.bloqueoBytes!==undefined?Math.max(s.bytes,9000000000):s.bytes,prev,now);
       if(!prev||prev.level!==r.record.level||prev.day!==r.record.day)await this.store.put("avisoGitHub",r.record);
       return {notify:r.notify,level:r.notify?r.level:0};
     });
