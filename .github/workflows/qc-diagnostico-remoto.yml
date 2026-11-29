@@ -1,0 +1,51 @@
+name: QC diagnostico remoto de solo lectura
+on:
+  push:
+    branches: [feature/r2-prueba-conexion]
+  workflow_dispatch:
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  diagnostico:
+    if: github.ref == 'refs/heads/feature/r2-prueba-conexion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Consultar unicamente el formulario de prueba
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, time, os, json
+          url="https://feature-r2-prueba-conexion-revista-quilmes-admin.carlosalbertorecalde.workers.dev/prueba-r2"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          result="sin respuesta"
+          for i in range(6):
+              try:
+                  with opener.open(url,timeout=8) as r:
+                      code=r.status
+                      body=r.read(8192).decode("utf-8","replace")
+              except urllib.error.HTTPError as e:
+                  code=e.code
+                  body=e.read(8192).decode("utf-8","replace")
+              except Exception:
+                  code=0
+                  body=""
+              if code==200 and "Quilmes Conectado" in body and "Comprobar R2" in body:
+                  result="formulario accesible; escritura aun no probada"
+                  break
+              if code==503 and any(x in body for x in ("QC-D1","QC-D2","QC-D3","QC-D4")):
+                  result=next(x for x in ("QC-D1","QC-D2","QC-D3","QC-D4") if x in body)
+                  break
+              result=f"HTTP {code}; diagnostico nuevo no visible"
+              if i<5: time.sleep(10)
+          print(result)
+          data=json.dumps({"state":"success" if result.startswith("formulario") else "failure","context":"QC/diagnostico-remoto","description":result}).encode()
+          api="https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]+"/statuses/"+os.environ["GITHUB_SHA"]
+          req=urllib.request.Request(api,data=data,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Content-Type":"application/json","Accept":"application/vnd.github+json"},method="POST")
+          with urllib.request.urlopen(req,timeout=10) as response: print("Estado registrado",response.status)
+          PY
