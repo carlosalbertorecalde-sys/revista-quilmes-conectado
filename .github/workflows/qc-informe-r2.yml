@@ -1,0 +1,55 @@
+name: Quilmes Conectado - informe diario R2
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/qc-informe-r2.yml]
+  workflow_dispatch:
+  schedule:
+    - cron: '40 6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: qc-informe-r2
+  cancel-in-progress: false
+jobs:
+  revisar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Conciliar almacenamiento y revisar ambas ediciones sin borrar
+        env:
+          QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
+          QC_GITHUB_READ: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,sys,urllib.request,urllib.error,base64
+          secret=os.environ.get("QC_MONITOR_SECRET","")
+          if not 32<=len(secret)<=256:sys.exit("Monitor sin configurar")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(url,headers,method="GET",body=None):
+              req=urllib.request.Request(url,headers={**headers,"User-Agent":"Mozilla/5.0","Accept":"application/json"},method=method,data=body)
+              try:
+                  with op.open(req,timeout=25) as r:return json.load(r)
+              except urllib.error.HTTPError as e:sys.exit("Consulta no disponible; HTTP "+str(e.code))
+              except Exception:sys.exit("No se pudo verificar el mantenimiento")
+          gitbase="https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/"
+          def git(path):return call(gitbase+path,{"Authorization":"Bearer "+os.environ["QC_GITHUB_READ"]})
+          base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          auth={"Authorization":"Bearer "+secret}
+          state=call(base+"/monitor/mantenimiento",auth,"POST",b"")
+          head=git("git/ref/heads/main")["object"]["sha"]
+          manifests=[json.loads(base64.b64decode(git("contents/"+p+"?ref="+head)["content"])) for p in ("anuncios.json","borrador.json")]
+          snapshot=json.dumps({"head":head,"manifests":manifests},separators=(",",":")).encode()
+          if len(snapshot)>2000000 or git("git/ref/heads/main")["object"]["sha"]!=head:sys.exit("Edición cambió o instantánea demasiado grande; se omitió revisión")
+          report=call(base+"/monitor/informe",{**auth,"Content-Type":"application/json"},"POST",snapshot)
+          status=call(base+"/monitor/mantenimiento",auth)
+          revision=status.get("revision") or {}
+          if report.get("soloInforme") is not True or revision.get("soloInforme") is not True or not status.get("ultimaConciliacion"):sys.exit("Informe no confirmado")
+          print("Conciliación e informe de ambas ediciones verificados. No se eliminaron imágenes.")
+          print("Objetos protegidos:",revision["protegidos"],"Candidatos:",revision["candidatos"],"Confirmados:",revision["confirmados"])
+          PY
