@@ -31,7 +31,7 @@ jobs:
           python3 - <<'PY'
           import json, os, pathlib, urllib.request
           p=pathlib.Path("worker-r2")
-          assert (p/"ACTIVATE-REQUEST").read_text().strip()=="ENABLE_R2_CONTROL_ONLY"
+          assert (p/"ACTIVATE-REQUEST").read_text().strip()=="ENABLE_R2_CONTROL_ONLY_RETRY"
           inactive=json.loads((p/"wrangler.release.jsonc").read_text())
           active=json.loads((p/"wrangler.active.jsonc").read_text())
           assert inactive["name"]==active["name"]=="revista-quilmes-r2"
@@ -93,19 +93,19 @@ jobs:
               try:
                   with op.open(req,timeout=15) as r: return r.status,json.load(r)
               except urllib.error.HTTPError as e: return e.code,{}
-          for i in range(4):
+          for i in range(10):
               try:
                   status,health=call("/health")
-                  if status==200 and health.get("cargasHabilitadas") is True: break
-              except Exception: pass
-              time.sleep(8)
-          else: raise SystemExit("Worker activo no verificable por HTTPS")
-          assert health.get("vinculacion") is True and health.get("control") is True
-          assert call("/monitor/estado")[0]==401
-          status,state=call("/monitor/estado",{"Authorization":"Bearer "+os.environ["QC_SMOKE_SECRET"]})
-          assert status==200 and state.get("version")==1 and isinstance(state.get("bytes"),int) and state["bytes"]>=0 and state.get("limite")==9000000000
-          status,_=call("/api/carga",{"Origin":"https://revista-quilmes-conectado.pages.dev","Content-Type":"image/webp"},"POST",b"")
-          assert status==401
+                  unauthorized,_=call("/monitor/estado")
+                  monitor,state=call("/monitor/estado",{"Authorization":"Bearer "+os.environ["QC_SMOKE_SECRET"]})
+                  upload,_=call("/api/carga",{"Origin":"https://revista-quilmes-conectado.pages.dev","Content-Type":"image/webp"},"POST",b"")
+                  print("Intento",i+1,"health",status,"monitor",monitor,"sin credencial",unauthorized,"carga anonima",upload)
+                  if status==200 and health.get("cargasHabilitadas") is True and health.get("vinculacion") is True and health.get("control") is True and unauthorized==401 and monitor==200 and state.get("version")==1 and isinstance(state.get("bytes"),int) and state["bytes"]>=0 and state.get("limite")==9000000000 and upload==401:
+                      break
+              except Exception as e:
+                  print("Comprobacion transitoria:",type(e).__name__)
+              time.sleep(6)
+          else: raise SystemExit("No se verificaron todos los requisitos; restaurar modo deshabilitado")
           print("Inventario R2 y contador persistente verificados. Cargas anonimas rechazadas. Limite de 9 GB disponible para cargas autenticadas.")
           print("Almacenamiento contabilizado (bytes):",state["bytes"])
           PY
