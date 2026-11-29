@@ -8,5 +8,21 @@
       "binding": "QC_IMAGENES",
       "bucket_name": "quilmes-conectado-imagenes"
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QC_CUOTA",
+        "class_name": "CuotaQC"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CuotaQC"
+      ]
+    }
   ]
 }
