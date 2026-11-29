@@ -32,7 +32,7 @@ jobs:
           python3 - <<'PY'
           import json,os,pathlib,urllib.request
           p=pathlib.Path("worker-r2")
-          assert (p/"READ-DIAGNOSTIC-REQUEST").read_text().strip()=="READ_ONLY"
+          assert (p/"READ-DIAGNOSTIC-REQUEST").read_text().strip()=="READ_COMPATIBILITY"
           c=json.loads((p/"wrangler.active.jsonc").read_text())
           assert c["name"]=="revista-quilmes-r2" and c["vars"]=={"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}
           assert c["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-imagenes"}]
@@ -48,7 +48,12 @@ jobs:
           PY
           rollback() {
             echo "::error::Comprobación del servicio fallida; restaurar versión anterior"
-            git show 06b1d9cd0d23e67cecaca54c04b182267fab8476:worker-r2/src/worker.mjs > worker-r2/src/worker.mjs
+            git show e411d0f13de79645f38b989bfe74278b5ba79ed8:worker-r2/src/worker.mjs > worker-r2/src/worker.mjs
+            git show e411d0f13de79645f38b989bfe74278b5ba79ed8:worker-r2/src/seguridad.mjs > worker-r2/src/seguridad.mjs
+            git show e411d0f13de79645f38b989bfe74278b5ba79ed8:worker-r2/src/confirmacion.mjs > worker-r2/src/confirmacion.mjs
+            git show e411d0f13de79645f38b989bfe74278b5ba79ed8:worker-r2/src/revision.mjs > worker-r2/src/revision.mjs
+            git show e411d0f13de79645f38b989bfe74278b5ba79ed8:worker-r2/src/github-oidc.mjs > worker-r2/src/github-oidc.mjs
+            git show e411d0f13de79645f38b989bfe74278b5ba79ed8:worker-r2/src/diagnostico-lectura.mjs > worker-r2/src/diagnostico-lectura.mjs
             npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.active.jsonc
           }
           trap rollback ERR
@@ -75,6 +80,7 @@ jobs:
                   print("Comprobacion",i+1,h,s,m,a,d)
                   if h==200 and health.get("cargasHabilitadas") is True and s==200 and state.get("limite")==9000000000 and m==200 and maintenance.get("ultimaConciliacion") and a==401 and d==200:
                       print("DIAGNOSTICO_LECTURA:",json.dumps(diag,ensure_ascii=True))
+                      if not diag.get("edge",{}).get("coinciden") or not diag.get("control",{}).get("coinciden"):print("::warning::Lectura independiente todavía no confirmada; borrados deshabilitados")
                       break
               except Exception as e:print(type(e).__name__)
               time.sleep(5)

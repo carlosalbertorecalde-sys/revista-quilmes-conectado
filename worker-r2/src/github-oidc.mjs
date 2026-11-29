@@ -21,7 +21,7 @@ export async function autorizarGithub(request,fetcher=(url,init)=>globalThis.fet
   if(p.job_workflow_ref!==undefined&&p.job_workflow_ref!==WORKFLOW)return false;
   if(![p.exp,p.nbf,p.iat].every(Number.isSafeInteger)||p.exp<=t||p.nbf>t+30||p.iat>t+30||p.iat<t-600||p.exp-p.iat>600||p.exp<=p.iat)return false;
   stage="keys-fetch";
-  const res=await fetcher(ISS+"/.well-known/jwks",{redirect:"error",headers:{Accept:"application/json","User-Agent":"Quilmes-Conectado-Monitor/1.0"}});
+  const res=await fetcher(ISS+"/.well-known/jwks",{redirect:"manual",headers:{Accept:"application/json","User-Agent":"Quilmes-Conectado-Monitor/1.0"}});
   if(!res.ok){diagnostic("keys-http");return false}
   stage="keys-parse";
   const jwks=await res.json(),matches=jwks.keys.filter(k=>k.kid===h.kid&&k.kty==="RSA"&&(!k.alg||k.alg==="RS256")&&(!k.use||k.use==="sig"));

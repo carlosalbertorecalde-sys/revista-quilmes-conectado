@@ -1,9 +1,9 @@
 export function claveValida(k){return typeof k==="string"&&/^qc\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/.test(k)}
 
-export async function propietario(request,fetcher=fetch){
+export async function propietario(request,fetcher=(url,init)=>globalThis.fetch(url,init)){
  const auth=request.headers.get("Authorization")||"";
  if(!/^Bearer [A-Za-z0-9_]{20,255}$/.test(auth))return false;
- const r=await fetcher("https://api.github.com/user",{headers:{Authorization:auth,Accept:"application/vnd.github+json","User-Agent":"Quilmes-Conectado","X-GitHub-Api-Version":"2022-11-28"},redirect:"error",cache:"no-store"});
+ const r=await fetcher("https://api.github.com/user",{headers:{Authorization:auth,Accept:"application/vnd.github+json","User-Agent":"Quilmes-Conectado","X-GitHub-Api-Version":"2022-11-28"},redirect:"manual"});
  if(!r.ok)return false;
  const u=await r.json();return u.id===351245470&&u.login==="carlosalbertorecalde-sys";
 }

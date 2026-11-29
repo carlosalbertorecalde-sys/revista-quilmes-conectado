@@ -6,7 +6,7 @@ export async function diagnosticoLectura(fetcher=(url,init)=>globalThis.fetch(ur
  const headers={Accept:"application/json","User-Agent":"Quilmes-Conectado","Cache-Control":"no-cache"};
  const q=async(name,url,cache)=>{
   try{
-   const r=await fetcher(url,{headers,redirect:"error",...(cache?{cache:"no-store"}:{})});
+   const r=await fetcher(url,{headers,redirect:"manual",...(cache?{cache:"no-store"}:{})});
    results[name]={status:r.status};
    if(!r.ok)return null;
    const j=await r.json();

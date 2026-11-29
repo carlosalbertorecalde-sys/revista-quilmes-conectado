@@ -1,11 +1,11 @@
 export async function edicionesGit(fetcher=(url,init)=>globalThis.fetch(url,init)){
  const headers={Accept:"application/vnd.github+json","User-Agent":"Quilmes-Conectado","X-GitHub-Api-Version":"2022-11-28"};
- const r=await fetcher("https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/git/ref/heads/main",{headers,cache:"no-store",redirect:"error"});
+ const r=await fetcher("https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/git/ref/heads/main",{headers,redirect:"manual"});
  if(!r.ok)throw Error("GitHub no disponible");
  const head=(await r.json()).object?.sha;
  if(!/^[a-f0-9]{40}$/.test(head||""))throw Error("Versión GitHub inválida");
  const manifests=await Promise.all(["anuncios.json","borrador.json"].map(async name=>{
-   const r=await fetcher("https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/"+head+"/"+name,{cache:"no-store",redirect:"error"});
+   const r=await fetcher("https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/"+head+"/"+name,{redirect:"manual"});
    if(!r.ok)throw Error("Edición no disponible");
    return r.json();
  }));

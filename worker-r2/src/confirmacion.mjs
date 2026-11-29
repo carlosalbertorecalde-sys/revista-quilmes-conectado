@@ -36,12 +36,12 @@ export async function confirmarEdicion(input,git,exists){
  await git.advance(commit);
  return {ok:true,sha:commit};
 }
-export function clienteGit(auth,fetcher=fetch){
+export function clienteGit(auth,fetcher=(url,init)=>globalThis.fetch(url,init)){
  if(!/^Bearer [A-Za-z0-9_]{20,255}$/.test(auth||""))throw Error("Credencial inválida");
  const base="https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/";
  const sha=s=>{if(!/^[a-f0-9]{40}$/.test(s||""))throw Error("SHA inválido");return s};
  async function call(path,method="GET",body){
-  const r=await fetcher(base+path,{method,headers:{Authorization:auth,Accept:"application/vnd.github+json","User-Agent":"Quilmes-Conectado","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store"});
+  const r=await fetcher(base+path,{method,headers:{Authorization:auth,Accept:"application/vnd.github+json","User-Agent":"Quilmes-Conectado","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual"});
   if(!r.ok)throw Error("GitHub rechazó el cambio o no está disponible");
   return r.json();
  }

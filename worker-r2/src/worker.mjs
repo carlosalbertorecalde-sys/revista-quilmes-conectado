@@ -51,7 +51,7 @@ import {claveValida,propietario,publicada,cuerpoLimitado,firma,verificarFirma} f
 const PANEL="https://revista-quilmes-conectado.pages.dev", WORKER="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 function json(data,status=200,cors=false){return Response.json(data,{status,headers:{...headers,...(cors?{"Access-Control-Allow-Origin":PANEL,"Vary":"Origin"}:{})}})}
-async function ediciones(){return Promise.all(["anuncios.json","borrador.json"].map(async p=>{const r=await fetch(PANEL+"/"+p,{cache:"no-store",redirect:"error"});if(!r.ok)throw Error("Edición no disponible");return r.json()}))}
+async function ediciones(){return Promise.all(["anuncios.json","borrador.json"].map(async p=>{const r=await globalThis.fetch(PANEL+"/"+p,{redirect:"manual"});if(!r.ok)throw Error("Edición no disponible");return r.json()}))}
 
 export default {
  async scheduled(controller,env,ctx){
