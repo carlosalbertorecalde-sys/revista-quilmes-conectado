@@ -24,6 +24,7 @@ export class CuotaQC {
         return Response.json(result);
       }
       if(request.method==="POST"&&path==="/aviso-github")return Response.json(await this.control.avisoGitHub());
+      if(request.method==="GET"&&path==="/mantenimiento/estado")return Response.json(await this.control.estadoMantenimiento());
       if(request.method==="POST"&&path==="/mantenimiento"){
         const r=await this.control.reconciliar();
         const avisos=this.env.QC_AVISOS_ACTIVOS==="1"?await this.control.procesarAvisos(a=>enviarAviso(this.env,a)):{enviados:0};
@@ -78,6 +79,12 @@ export default {
     if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarGithub(request,(url,init)=>globalThis.fetch(url,init),Date.now(),s=>{stage=s}))return json({error:"No autorizado",...(stage==="claims"?{}:{diagnostico:stage})},401);
     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
     const r=await stub.fetch("https://interno/aviso-github",{method:"POST"});
+    return json(await r.json(),r.status);
+   }
+   if(p==="/monitor/mantenimiento"&&["GET","POST"].includes(method)){
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
+    const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+    const r=await stub.fetch("https://interno/mantenimiento"+(method==="GET"?"/estado":""),{method});
     return json(await r.json(),r.status);
    }
    if(p==="/monitor/aviso"&&method==="POST"){

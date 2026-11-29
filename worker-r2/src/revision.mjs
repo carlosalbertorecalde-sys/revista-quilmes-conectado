@@ -1,4 +1,4 @@
-export async function edicionesGit(fetcher=fetch){
+export async function edicionesGit(fetcher=(url,init)=>globalThis.fetch(url,init)){
  const headers={Accept:"application/vnd.github+json","User-Agent":"Quilmes-Conectado","X-GitHub-Api-Version":"2022-11-28"};
  const r=await fetcher("https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/git/ref/heads/main",{headers,cache:"no-store",redirect:"error"});
  if(!r.ok)throw Error("GitHub no disponible");

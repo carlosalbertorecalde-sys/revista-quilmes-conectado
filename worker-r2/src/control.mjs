@@ -66,6 +66,12 @@ export class ControlCarga {
       return {revisado:true,bytes};
     });
   }
+  async estadoMantenimiento(){
+    return this.serial(async()=>{
+      const dia=await this.store.get("ultimaRevision"),r=await this.store.get("revisionLimpieza");
+      return {ultimaConciliacion:dia||null,revision:r?{at:r.at,protegidos:r.protegidos,candidatos:Object.keys(r.first).length,confirmados:r.confirmados.length,soloInforme:true}:null};
+    });
+  }
   async revisarLimpieza(now=Date.now()){
     return this.serial(async()=>{
       const previous=await this.store.get("revisionLimpieza");
