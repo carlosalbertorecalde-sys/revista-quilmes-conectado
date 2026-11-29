@@ -1,6 +1,8 @@
 import { ControlCarga } from "./control.mjs";
+import { PresupuestoR2 } from "./operaciones.mjs";
+import { enviarAviso } from "./avisos.mjs";
 export class CuotaQC {
-  constructor(ctx,env){this.control=new ControlCarga(ctx.storage,env.QC_IMAGENES)}
+  constructor(ctx,env){this.env=env;this.bucket=new PresupuestoR2(ctx.storage,env.QC_IMAGENES);this.control=new ControlCarga(ctx.storage,this.bucket)}
   async fetch(request){
     try{
       const path=new URL(request.url).pathname;
@@ -9,6 +11,17 @@ export class CuotaQC {
         const key="qc/"+crypto.randomUUID()+".webp";
         const r=await this.control.guardar(key,await request.arrayBuffer());
         return Response.json(r,{status:r.status});
+      }
+      if(request.method==="POST"&&path==="/mantenimiento"){
+        const r=await this.control.reconciliar();
+        const avisos=this.env.QC_AVISOS_ACTIVOS==="1"?await this.control.procesarAvisos(a=>enviarAviso(this.env,a)):{enviados:0};
+        return Response.json({...r,...avisos});
+      }
+      if(request.method==="GET"&&path.startsWith("/objeto/")){
+        const key=path.slice("/objeto/".length);
+        if(!claveValida(key))return new Response(null,{status:404});
+        const image=await this.bucket.get(key);
+        return image?new Response(image.body,{headers:{"Content-Type":"image/webp"}}):new Response(null,{status:404});
       }
       return new Response("Not found",{status:404});
     }catch{return Response.json({error:"Control de almacenamiento no disponible; carga no confirmada"},{status:503})}
@@ -20,6 +33,11 @@ const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 function json(data,status=200,cors=false){return Response.json(data,{status,headers:{...headers,...(cors?{"Access-Control-Allow-Origin":PANEL,"Vary":"Origin"}:{})}})}
 async function ediciones(){return Promise.all(["anuncios.json","borrador.json"].map(async p=>{const r=await fetch(PANEL+"/"+p,{cache:"no-store",redirect:"error"});if(!r.ok)throw Error("Edición no disponible");return r.json()}))}
 export default {
+ async scheduled(controller,env,ctx){
+  if(env.QC_ACTIVAR!=="1")return;
+  const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+  ctx.waitUntil((async()=>{const r=await stub.fetch("https://interno/mantenimiento",{method:"POST"});if(!r.ok)throw Error("Mantenimiento R2 no confirmado")})());
+ },
  async fetch(request,env){
   const url=new URL(request.url),p=url.pathname,method=request.method;
   if(p==="/"&&method==="GET")return new Response("Hello World!");
@@ -53,8 +71,11 @@ export default {
     if(!claveValida(key))return json({error:"Imagen no encontrada"},404);
     const signed=url.searchParams.has("sig")&&await verificarFirma(env.QC_PREVIEW_SECRET,key,url.searchParams.get("exp"),url.searchParams.get("sig"),Date.now());
     if(!signed&&!publicada(await ediciones(),key,Date.now()))return json({error:"Imagen no encontrada"},404);
-    const image=await env.QC_IMAGENES.get(key);if(!image)return json({error:"Imagen no encontrada"},404);
+    const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+    const image=await stub.fetch("https://interno/objeto/"+key);
+    if(!image.ok)return json({error:"Imagen no disponible"},image.status);
     return new Response(image.body,{headers:{...headers,"Content-Type":"image/webp","Content-Security-Policy":"default-src 'none'"}});
+
    }
    return json({error:"Ruta no encontrada"},404);
   }catch{return json({error:"Servicio no disponible; no repetir cargas sin verificar"},503,p.startsWith("/api/")&&request.headers.get("Origin")===PANEL)}

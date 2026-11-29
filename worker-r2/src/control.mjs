@@ -1,4 +1,5 @@
 import { evaluarEspacio } from "./cuota.mjs";
+import { reconciliarEstado } from "./operaciones.mjs";
 export function reservar(estado,bytes){
   if(!estado||estado.version!==1||!Array.isArray(estado.avisos))throw Error("Inventario no disponible");
   if(!Number.isSafeInteger(bytes)||bytes<=0)throw Error("Tamaño inválido");
@@ -35,12 +36,42 @@ export class ControlCarga {
     if(!/^qc\/[a-f0-9-]{36}\.webp$/.test(key)||!(data instanceof ArrayBuffer)||data.byteLength<12||data.byteLength>5000000)throw Error("Carga inválida");
     const h=new Uint8Array(data,0,12);if(String.fromCharCode(...h.slice(0,4))!=="RIFF"||String.fromCharCode(...h.slice(8,12))!=="WEBP")throw Error("Formato inválido");
     await this.estado();
-    const r=await this.serial(async()=>{const s=await this.store.get("cuota");const next=reservar(s,data.byteLength);if(next.resultado.permitido)await this.store.put("cuota",next.estado);return next.resultado});
-    if(!r.permitido)return {ok:false,status:507,...r};
-    // Nunca devolver el espacio si el resultado de R2 es incierto.
-    // El contador persistente conserva la reserva incluso tras reiniciar.
-    const stored=await this.bucket.put(key,data,{onlyIf:{etagDoesNotMatch:"*"},httpMetadata:{contentType:"image/webp"}});
-    if(!stored)throw Error("Carga no confirmada; reserva conservada");
-    return {ok:true,status:201,key,...r};
+    return this.serial(async()=>{
+      const s=await this.store.get("cuota"),next=reservar(s,data.byteLength),r=next.resultado;
+      if(!r.permitido)return {ok:false,status:507,...r};
+      await this.store.put("cuota",next.estado);
+      // Mantener el mutex durante el PUT: no reconciliar reservas activas.
+      const stored=await this.bucket.put(key,data,{onlyIf:{etagDoesNotMatch:"*"},httpMetadata:{contentType:"image/webp"}});
+      if(!stored)throw Error("Carga no confirmada; reserva conservada");
+      return {ok:true,status:201,key,...r};
+    });
+  }
+  async reconciliar(now=Date.now()){
+    await this.estado();
+    return this.serial(async()=>{
+      const day=new Date(now).toISOString().slice(0,10);
+      const previous=await this.store.get("ultimaRevision");
+      if(previous===day)return {revisado:false};
+      const bytes=await inventariar(this.bucket);
+      const next=reconciliarEstado(await this.store.get("cuota"),bytes);
+      await this.store.put("cuota",next);
+      await this.store.put("ultimaRevision",day);
+      return {revisado:true,bytes};
+    });
+  }
+  async procesarAvisos(send){
+    await this.estado();
+    return this.serial(async()=>{
+      const s=await this.store.get("cuota");
+      let enviados=0;
+      for(let i=0;i<s.avisos.length;i++){
+        if(s.avisos[i].estado!=="pendiente")continue;
+        const result=await send(s.avisos[i]);
+        s.avisos[i]={...s.avisos[i],estado:"enviado",messageId:result.messageId};
+        await this.store.put("cuota",s);
+        enviados++;
+      }
+      return {enviados};
+    });
   }
 }
