@@ -1,8 +1,4 @@
 {
-  "1": {
-    "name": "QC_PUBLICIDAD_Prueba",
-    "image": "anuncios/auto-29192e6b-cf99-463d-a497-c95f2d8e71b5-7.webp"
-  },
   "_pages": 9,
   "_layouts": {
     "1": 2,
@@ -14,14 +10,5 @@
     "7": 2,
     "8": 2,
     "9": 2
-  },
-  "_reservedPages": [
-    2,
-    3,
-    4,
-    5,
-    8,
-    9
-  ],
-  "_articles": {}
+  }
 }
