@@ -42,6 +42,31 @@ jobs:
           except Exception: sys.exit("No se pudo obtener identidad temporal de GitHub")
           if not isinstance(token,str) or token.count(".")!=2: sys.exit("Identidad temporal inválida")
           print("::add-mask::"+token,flush=True)
+          # Diagnóstico de validación: únicamente resultados booleanos, nunca claims ni credenciales.
+          import base64,time
+          def decode_part(s): return json.loads(base64.urlsafe_b64decode(s+"="*((-len(s))%4)))
+          header,payload=map(decode_part,token.split(".")[:2])
+          repo="carlosalbertorecalde-sys/revista-quilmes-conectado"
+          expected=repo+"/.github/workflows/qc-alerta-almacenamiento.yml@refs/heads/main"
+          now=int(time.time())
+          checks={
+              "alg":header.get("alg")=="RS256",
+              "kid":isinstance(header.get("kid"),str) and 0<len(header["kid"])<=128,
+              "issuer":payload.get("iss")=="https://token.actions.githubusercontent.com",
+              "audience":payload.get("aud")=="quilmes-conectado-r2-monitor",
+              "repository":payload.get("repository")==repo,
+              "repository_id":payload.get("repository_id")=="1468116997",
+              "ref":payload.get("ref")=="refs/heads/main",
+              "workflow_ref":payload.get("workflow_ref")==expected,
+              "job_workflow_ref":payload.get("job_workflow_ref",expected)==expected,
+              "event":payload.get("event_name") in ("schedule","workflow_dispatch","push"),
+              "time":all(type(payload.get(k)) is int for k in ("exp","nbf","iat")) and payload["exp"]>now and payload["nbf"]<=now+30 and now-600<=payload["iat"]<=now+30 and 0<payload["exp"]-payload["iat"]<=600,
+          }
+          print("Validaciones de identidad:",json.dumps(checks),flush=True)
+          try:
+              with op.open(urllib.request.Request("https://token.actions.githubusercontent.com/.well-known/jwks",headers={"Accept":"application/json"}),timeout=15) as r: keys=json.load(r)["keys"]
+              print("Clave pública coincidente:",sum(k.get("kid")==header.get("kid") and k.get("kty")=="RSA" and k.get("alg","RS256")=="RS256" and k.get("use","sig")=="sig" for k in keys)==1,flush=True)
+          except Exception as e:print("Consulta de claves:",type(e).__name__,flush=True)
           req=urllib.request.Request("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/monitor/github",data=b"",method="POST",headers={"Authorization":"Bearer "+token,"User-Agent":"Mozilla/5.0","Accept":"application/json"})
           try:
               with op.open(req,timeout=25) as r:data=json.load(r)
