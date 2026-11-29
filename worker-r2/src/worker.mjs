@@ -53,10 +53,12 @@ async function pruebaR2(request,env,url){
  if(!env.QC_IMAGENES)return diagnostic("QC-D2: falta vinculación R2 de pruebas.");
  if(typeof env.QC_PRUEBA_SECRET!=="string")return diagnostic("QC-D3: clave de pruebas no incorporada.");
  if(env.QC_PRUEBA_SECRET.length<32||env.QC_PRUEBA_SECRET.length>256)return diagnostic("QC-D4: clave de pruebas fuera de longitud admitida (32 a 256 caracteres).");
- const h={"Cache-Control":"no-store","Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex"};
+ const h={"Cache-Control":"no-store","Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'","Referrer-Policy":"same-origin","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex"};
  const page=(message,status=200)=>new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prueba R2</title><h1>Quilmes Conectado · Prueba R2</h1><p>'+message+'</p><form method="post" action="/prueba-r2"><label>Clave privada de pruebas <input type="password" name="clave" required maxlength="256" autocomplete="off"></label><button type="submit">Comprobar R2</button></form><p>Solo escribe un marcador fijo de diagnóstico; no modifica la revista.</p></html>',{status,headers:h});
- if(request.method==="GET")return page("Ingresá tu clave para comprobar la escritura y lectura.");
- if(request.method!=="POST"||request.headers.get("Origin")!==url.origin||!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return page("Solicitud no admitida.",403);
+ if(request.method==="GET")return page("Formulario corregido. Ingresá tu clave para comprobar la escritura y lectura.");
+ if(request.method!=="POST")return page("Método no admitido.",405);
+ if(request.headers.get("Origin")!==url.origin)return page("Origen de la solicitud no admitido.",403);
+ if(!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return page("Formato de formulario no admitido.",415);
  try{
   const form=new URLSearchParams(new TextDecoder().decode(await cuerpoLimitado(request,2048)));
   const clave=form.get("clave")||"";
