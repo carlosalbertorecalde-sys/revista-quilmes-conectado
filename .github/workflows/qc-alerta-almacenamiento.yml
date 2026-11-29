@@ -1,9 +1,18 @@
 name: Quilmes Conectado - alerta de almacenamiento
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/qc-alerta-almacenamiento.yml]
   workflow_dispatch:
+    inputs:
+      prueba_notificacion:
+        description: "Generar aviso de prueba sin alterar el almacenamiento"
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17,47 * * * *'
 permissions:
   contents: read
-  id-token: write
 concurrency:
   group: qc-alerta-almacenamiento
   cancel-in-progress: false
@@ -13,60 +22,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
-      - name: Consultar monitor privado con identidad temporal
+      - name: Consultar monitor privado y verificar inventario
         env:
+          QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
           QC_TEST_NOTICE: ${{ inputs.prueba_notificacion || false }}
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json,os,sys,urllib.request,urllib.parse,urllib.error
+          import json,os,sys,urllib.request,urllib.error
+          secret=os.environ.get("QC_MONITOR_SECRET","")
+          if not 32<=len(secret)<=256:sys.exit("Monitor sin configurar")
           class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,*args,**kwargs): return None
+              def redirect_request(self,*args,**kwargs):return None
           op=urllib.request.build_opener(NoRedirect())
-          base=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
-          url=base+("&" if "?" in base else "?")+urllib.parse.urlencode({"audience":"quilmes-conectado-r2-monitor"})
-          req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"],"Accept":"application/json"})
-          try:
-              with op.open(req,timeout=20) as r: token=json.load(r)["value"]
-          except Exception: sys.exit("No se pudo obtener identidad temporal de GitHub")
-          if not isinstance(token,str) or token.count(".")!=2: sys.exit("Identidad temporal inválida")
-          print("::add-mask::"+token,flush=True)
-          # Diagnóstico de validación: únicamente resultados booleanos, nunca claims ni credenciales.
-          import base64,time
-          def decode_part(s): return json.loads(base64.urlsafe_b64decode(s+"="*((-len(s))%4)))
-          header,payload=map(decode_part,token.split(".")[:2])
-          repo="carlosalbertorecalde-sys/revista-quilmes-conectado"
-          expected=repo+"/.github/workflows/qc-alerta-almacenamiento.yml@refs/heads/main"
-          now=int(time.time())
-          checks={
-              "alg":header.get("alg")=="RS256",
-              "kid":isinstance(header.get("kid"),str) and 0<len(header["kid"])<=128,
-              "issuer":payload.get("iss")=="https://token.actions.githubusercontent.com",
-              "audience":payload.get("aud")=="quilmes-conectado-r2-monitor",
-              "repository":payload.get("repository")==repo,
-              "repository_id":payload.get("repository_id")=="1468116997",
-              "ref":payload.get("ref")=="refs/heads/main",
-              "workflow_ref":payload.get("workflow_ref")==expected,
-              "job_workflow_ref":payload.get("job_workflow_ref",expected)==expected,
-              "event":payload.get("event_name") in ("schedule","workflow_dispatch","push"),
-              "time":all(type(payload.get(k)) is int for k in ("exp","nbf","iat")) and payload["exp"]>now and payload["nbf"]<=now+30 and now-600<=payload["iat"]<=now+30 and 0<payload["exp"]-payload["iat"]<=600,
-          }
-          print("Validaciones de identidad:",json.dumps(checks),flush=True)
-          try:
-              with op.open(urllib.request.Request("https://token.actions.githubusercontent.com/.well-known/jwks",headers={"Accept":"application/json"}),timeout=15) as r: keys=json.load(r)["keys"]
-              print("Clave pública coincidente:",sum(k.get("kid")==header.get("kid") and k.get("kty")=="RSA" and k.get("alg","RS256")=="RS256" and k.get("use","sig")=="sig" for k in keys)==1,flush=True)
-          except Exception as e:print("Consulta de claves:",type(e).__name__,flush=True)
-          req=urllib.request.Request("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/monitor/github",data=b"",method="POST",headers={"Authorization":"Bearer "+token,"User-Agent":"Mozilla/5.0","Accept":"application/json"})
-          try:
-              with op.open(req,timeout=25) as r:data=json.load(r)
-          except urllib.error.HTTPError as e:
-              try: detail=json.load(e).get("diagnostico")
-              except Exception: detail=None
-              if detail in ("keys-fetch","keys-http","keys-parse","keys-match","key-import","key-format","signature"):
-                  print("Etapa de rechazo del Worker:",detail,flush=True)
-              sys.exit("Monitor no disponible; HTTP "+str(e.code))
-          except Exception:sys.exit("No se pudo verificar el monitor")
+          base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          def call(path,method="GET"):
+              req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+secret,"User-Agent":"Mozilla/5.0","Accept":"application/json"},method=method,data=b"" if method=="POST" else None)
+              try:
+                  with op.open(req,timeout=25) as r:return json.load(r)
+              except urllib.error.HTTPError as e:sys.exit("Monitor no disponible; HTTP "+str(e.code))
+              except Exception:sys.exit("No se pudo verificar el monitor")
+          state=call("/monitor/estado")
+          if state.get("version")!=1 or type(state.get("bytes")) is not int or state["bytes"]<0 or state.get("limite")!=9000000000:sys.exit("Inventario inválido")
+          print("Inventario y autenticación verificados.")
+          data=call("/monitor/aviso","POST")
           if data.get("notify") is True and data.get("level") in (7,8,9):
               print("::error::Quilmes Conectado: umbral preventivo de "+str(data["level"])+" GB alcanzado. Revisar almacenamiento.")
               sys.exit(1)
