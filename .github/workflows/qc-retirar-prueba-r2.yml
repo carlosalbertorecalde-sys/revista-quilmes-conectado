@@ -1,0 +1,69 @@
+name: QC retirar recursos exactos de prueba R2
+on:
+  push:
+    branches: [feature/r2-activacion-segura]
+    paths: [worker-r2/SMOKE-CLEANUP-REQUEST]
+permissions:
+  contents: read
+jobs:
+  retirar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Retirar solo el objeto ficticio y su Worker temporal
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TEST_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$TEST_SECRET"
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request
+          p=pathlib.Path("worker-r2")
+          assert (p/"SMOKE-CLEANUP-REQUEST").read_text().strip()=="qc-r2-smoke-46322771915-1"
+          c=json.loads((p/"wrangler.smoke-cleanup.jsonc").read_text())
+          assert c["name"]=="qc-r2-smoke-46322771915-1"
+          assert c["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-pruebas"}] and c["triggers"]=={"crons":[]}
+          assert not c.get("routes") and not c.get("route")
+          base="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/"
+          req=urllib.request.Request(base+c["name"]+"/settings",headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+          with urllib.request.urlopen(req,timeout=20) as r:d=json.load(r)
+          b={x["name"]:x for x in d["result"]["bindings"]}
+          assert d["success"] and b["QC_IMAGENES"]["bucket_name"]=="quilmes-conectado-pruebas"
+          print("Identidad y depósito de pruebas comprobados")
+          PY
+          CFG=worker-r2/wrangler.smoke-cleanup.jsonc
+          npx --yes wrangler@4.169.1 deploy --config "$CFG"
+          printf '%s' "$TEST_SECRET" | npx --yes wrangler@4.169.1 secret put QC_MONITOR_SECRET --config "$CFG"
+          python3 -u - <<'PY'
+          import json,os,urllib.request,urllib.error,time
+          name="qc-r2-smoke-46322771915-1"
+          base="https://"+name+".carlosalbertorecalde.workers.dev"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          for i in range(8):
+              try:
+                  req=urllib.request.Request(base+"/retirar-prueba",headers={"Authorization":"Bearer "+os.environ["TEST_SECRET"],"User-Agent":"Mozilla/5.0"},data=b"",method="POST")
+                  with op.open(req,timeout=20) as r: d=json.load(r)
+                  if d.get("retirado") is True:break
+              except Exception:pass
+              time.sleep(5)
+          else:raise SystemExit("No se pudo confirmar retirada del objeto")
+          print("OBJETO_PRUEBA_RETIRADO: confirmado ausente")
+          api="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/"
+          headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]}
+          with op.open(urllib.request.Request(api+name,headers=headers,method="DELETE"),timeout=25) as r:d=json.load(r)
+          assert d["success"],"Borrado del servicio temporal no confirmado"
+          with op.open(urllib.request.Request(api,headers=headers),timeout=25) as r:d=json.load(r)
+          assert d["success"] and not any(x.get("id")==name for x in d["result"])
+          print("WORKER_PRUEBA_RETIRADO: confirmado ausente")
+          PY

@@ -1,0 +1,33 @@
+{
+  "name": "qc-r2-smoke-46322771915-1",
+  "main": "src/retirar-prueba-r2.mjs",
+  "compatibility_date": "2026-11-23",
+  "keep_vars": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  "r2_buckets": [
+    {
+      "binding": "QC_IMAGENES",
+      "bucket_name": "quilmes-conectado-pruebas"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QC_CUOTA",
+        "class_name": "CuotaQC"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CuotaQC"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": []
+  }
+}
