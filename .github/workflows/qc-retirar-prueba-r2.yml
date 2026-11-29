@@ -2,7 +2,7 @@ name: QC retirar recursos exactos de prueba R2
 on:
   push:
     branches: [feature/r2-activacion-segura]
-    paths: [worker-r2/SMOKE-CLEANUP-REQUEST]
+    paths: [worker-r2/SMOKE-CLEANUP-REQUEST, .github/workflows/qc-retirar-prueba-r2.yml]
 permissions:
   contents: read
 jobs:
@@ -34,11 +34,18 @@ jobs:
           assert c["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-pruebas"}] and c["triggers"]=={"crons":[]}
           assert not c.get("routes") and not c.get("route")
           base="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/"
-          req=urllib.request.Request(base+c["name"]+"/settings",headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+          headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]}
+          req=urllib.request.Request(base.rstrip("/"),headers=headers)
           with urllib.request.urlopen(req,timeout=20) as r:d=json.load(r)
-          b={x["name"]:x for x in d["result"]["bindings"]}
-          assert d["success"] and b["QC_IMAGENES"]["bucket_name"]=="quilmes-conectado-pruebas"
-          print("Identidad y depósito de pruebas comprobados")
+          assert d["success"] and isinstance(d["result"],list)
+          if any(x.get("id")==c["name"] for x in d["result"]):
+              req=urllib.request.Request(base+c["name"]+"/settings",headers=headers)
+              with urllib.request.urlopen(req,timeout=20) as r:d=json.load(r)
+              b={x["name"]:x for x in d["result"]["bindings"]}
+              assert d["success"] and b["QC_IMAGENES"]["bucket_name"]=="quilmes-conectado-pruebas"
+              print("Identidad y depósito de pruebas comprobados")
+          else:
+              print("Worker temporal anterior ausente; recrear exclusivamente para retirar el objeto de prueba")
           PY
           CFG=worker-r2/wrangler.smoke-cleanup.jsonc
           npx --yes wrangler@4.169.1 deploy --config "$CFG"
@@ -63,7 +70,7 @@ jobs:
           headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]}
           with op.open(urllib.request.Request(api+name,headers=headers,method="DELETE"),timeout=25) as r:d=json.load(r)
           assert d["success"],"Borrado del servicio temporal no confirmado"
-          with op.open(urllib.request.Request(api,headers=headers),timeout=25) as r:d=json.load(r)
+          with op.open(urllib.request.Request(api.rstrip("/"),headers=headers),timeout=25) as r:d=json.load(r)
           assert d["success"] and not any(x.get("id")==name for x in d["result"])
           print("WORKER_PRUEBA_RETIRADO: confirmado ausente")
           PY
