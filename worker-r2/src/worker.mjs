@@ -14,13 +14,49 @@ export class CuotaQC {
     }catch{return Response.json({error:"Control de almacenamiento no disponible; carga no confirmada"},{status:503})}
   }
 }
+import {claveValida,propietario,publicada,cuerpoLimitado,firma,verificarFirma} from "./seguridad.mjs";
+const PANEL="https://revista-quilmes-conectado.pages.dev", WORKER="https://revista-quilmes-admin.carlosalbertorecalde.workers.dev";
+const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+function json(data,status=200,cors=false){return Response.json(data,{status,headers:{...headers,...(cors?{"Access-Control-Allow-Origin":PANEL,"Vary":"Origin"}:{})}})}
+async function ediciones(){return Promise.all(["anuncios.json","borrador.json"].map(async p=>{const r=await fetch(PANEL+"/"+p,{cache:"no-store",redirect:"error"});if(!r.ok)throw Error("Edición no disponible");return r.json()}))}
 export default {
-  async fetch(request,env){
-    const path=new URL(request.url).pathname;
-    if(request.method==="GET"&&path==="/")return new Response("Hello World!");
-    if(request.method==="GET"&&path==="/health")return Response.json({servicio:"quilmes-conectado-r2",vinculacion:Boolean(env.QC_IMAGENES),control:Boolean(env.QC_CUOTA),cargasHabilitadas:false},{headers:{"Cache-Control":"no-store"}});
-    // No existe acceso público a la instancia de control, ni a las imágenes.
-    // La autenticación y el panel se integrarán antes de habilitar rutas.
-    return new Response("Not found",{status:404});
-  }
+ async fetch(request,env){
+  const url=new URL(request.url),p=url.pathname,method=request.method;
+  if(p==="/"&&method==="GET")return new Response("Hello World!");
+  if(p==="/health"&&method==="GET")return json({servicio:"quilmes-conectado-r2",vinculacion:Boolean(env.QC_IMAGENES),control:Boolean(env.QC_CUOTA),cargasHabilitadas:env.QC_ACTIVAR==="1"});
+  if(env.QC_ACTIVAR!=="1")return json({error:"Integración aún deshabilitada"},503);
+  try{
+   if(p.startsWith("/api/")){
+    if(request.headers.get("Origin")!==PANEL)return json({error:"Origen no autorizado"},403);
+    if(method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":PANEL,"Access-Control-Allow-Methods":"POST, GET, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Vary":"Origin"}});
+    if(!await propietario(request))return json({error:"No autorizado"},401,true);
+    if(p==="/api/carga"&&method==="POST"){
+     if(request.headers.get("Content-Type")!=="image/webp")return json({error:"Formato no admitido"},415,true);
+     const body=await cuerpoLimitado(request,5000000);
+     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+     const r=await stub.fetch("https://interno/carga",{method:"POST",body});return json(await r.json(),r.status,true);
+    }
+    if(p==="/api/estado"&&method==="GET"){
+     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));const r=await stub.fetch("https://interno/estado");return json(await r.json(),r.status,true);
+    }
+    if(p==="/api/vista"&&method==="POST"){
+     const keys=JSON.parse(new TextDecoder().decode(await cuerpoLimitado(request,100000)));
+     if(!Array.isArray(keys)||keys.length>500||keys.some(k=>!claveValida(k)))return json({error:"Claves inválidas"},400,true);
+     const exp=Math.floor(Date.now()/1000)+900,result={};
+     for(const key of new Set(keys))result[key]=WORKER+"/imagenes/"+key+"?exp="+exp+"&sig="+await firma(env.QC_PREVIEW_SECRET,key,exp);
+     return json(result,200,true);
+    }
+    return json({error:"Ruta no encontrada"},404,true);
+   }
+   if(method==="GET"&&p.startsWith("/imagenes/")){
+    const key=p.slice("/imagenes/".length);
+    if(!claveValida(key))return json({error:"Imagen no encontrada"},404);
+    const signed=url.searchParams.has("sig")&&await verificarFirma(env.QC_PREVIEW_SECRET,key,url.searchParams.get("exp"),url.searchParams.get("sig"),Date.now());
+    if(!signed&&!publicada(await ediciones(),key,Date.now()))return json({error:"Imagen no encontrada"},404);
+    const image=await env.QC_IMAGENES.get(key);if(!image)return json({error:"Imagen no encontrada"},404);
+    return new Response(image.body,{headers:{...headers,"Content-Type":"image/webp","Content-Security-Policy":"default-src 'none'"}});
+   }
+   return json({error:"Ruta no encontrada"},404);
+  }catch{return json({error:"Servicio no disponible; no repetir cargas sin verificar"},503,p.startsWith("/api/")&&request.headers.get("Origin")===PANEL)}
+ }
 };
