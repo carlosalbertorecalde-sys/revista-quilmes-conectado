@@ -1,3 +1,4 @@
+import { leerEdicionesSeguras } from "./limpieza-automatica.mjs";
 import { diagnosticoLectura } from "./diagnostico-lectura.mjs";
 import { ControlCarga } from "./control.mjs";
 import { PresupuestoR2 } from "./operaciones.mjs";
@@ -25,6 +26,9 @@ export class CuotaQC {
         return Response.json(result);
       }
       if(request.method==="POST"&&path==="/aviso-github")return Response.json(await this.control.avisoGitHub());
+      if(request.method==="GET"&&path==="/mantenimiento/verificar-lectura"){
+        try{await leerEdicionesSeguras();return Response.json({coinciden:true})}catch{return Response.json({coinciden:false},503)}
+      }
       if(request.method==="GET"&&path==="/mantenimiento/diagnostico")return Response.json(await diagnosticoLectura());
       if(request.method==="GET"&&path==="/mantenimiento/estado")return Response.json(await this.control.estadoMantenimiento());
       if(request.method==="POST"&&path==="/mantenimiento/informe"){
@@ -96,6 +100,12 @@ export default {
     const input=JSON.parse(new TextDecoder().decode(await cuerpoLimitado(request,2000000)));
     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
     const r=await stub.fetch("https://interno/mantenimiento/informe",{method:"POST",body:JSON.stringify(input),headers:{"Content-Type":"application/json"}});
+    return json(await r.json(),r.status);
+   }
+   if(p==="/monitor/verificar-lectura"&&method==="GET"){
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
+    const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+    const r=await stub.fetch("https://interno/mantenimiento/verificar-lectura");
     return json(await r.json(),r.status);
    }
    if(p==="/monitor/diagnostico"&&method==="GET"){
