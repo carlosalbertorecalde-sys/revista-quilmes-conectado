@@ -8,7 +8,10 @@ export class CuotaQC {
   async fetch(request){
     try{
       const path=new URL(request.url).pathname;
-      if(request.method==="GET"&&path==="/estado")return Response.json(await this.control.estado());
+      if(request.method==="GET"&&path==="/estado"){
+        try{return Response.json(await this.control.estado())}
+        catch(e){return Response.json({codigo:["QC-E3","QC-E4","QC-E5"].includes(e?.message)?e.message:"QC-E3"},{status:503})}
+      }
       if(request.method==="POST"&&path==="/carga"){
         const key="qc/"+crypto.randomUUID()+".webp";
         const r=await this.control.guardar(key,await request.arrayBuffer());
@@ -52,17 +55,23 @@ export default {
   const url=new URL(request.url),p=url.pathname,method=request.method;
   if(p==="/"&&method==="GET")return new Response("Hello World!");
   if(p==="/health"&&method==="GET")return json({servicio:"quilmes-conectado-r2",vinculacion:Boolean(env.QC_IMAGENES),control:Boolean(env.QC_CUOTA),cargasHabilitadas:env.QC_ACTIVAR==="1"});
+  if(p==="/monitor/estado"&&method==="GET"){
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
+    try{
+      if(!env.QC_CUOTA)return json({error:"QC-E1"},503);
+      const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+      const r=await stub.fetch("https://interno/estado");
+      if(!r.ok){
+        const detail=await r.json().catch(()=>null);
+        return json({error:["QC-E3","QC-E4","QC-E5"].includes(detail?.codigo)?detail.codigo:"QC-E2"},503);
+      }
+      const s=await r.json();
+      if(s.version!==1||!Number.isSafeInteger(s.bytes)||s.bytes<0)return json({error:"QC-E6"},503);
+      return json({version:s.version,bytes:s.bytes,limite:9000000000,bloqueado:s.bytes>=9000000000||s.bloqueoBytes!==undefined});
+    }catch{return json({error:"QC-E7"},503)}
+  }
   if(env.QC_ACTIVAR!=="1")return json({error:"Integración aún deshabilitada"},503);
   try{
-   if(p==="/monitor/estado"&&method==="GET"){
-    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
-    const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
-    const r=await stub.fetch("https://interno/estado");
-    if(!r.ok)return json({error:"Inventario no disponible"},503);
-    const s=await r.json();
-    if(s.version!==1||!Number.isSafeInteger(s.bytes)||s.bytes<0)return json({error:"Inventario inválido"},503);
-    return json({version:s.version,bytes:s.bytes,limite:9000000000,bloqueado:s.bytes>=9000000000||s.bloqueoBytes!==undefined});
-   }
    if(p==="/monitor/aviso"&&method==="POST"){
     if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));

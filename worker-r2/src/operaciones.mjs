@@ -13,7 +13,7 @@ export class PresupuestoR2{
   const next=this.cola.then(async()=>{const r=reservarOperacion(await this.store.get("operaciones"),clase,Date.now());if(!r.permitido)throw Error("Límite preventivo de operaciones R2 alcanzado");await this.store.put("operaciones",r.estado)});
   this.cola=next.catch(()=>{});await next;
  }
- async list(opts){await this.usar("A");return this.bucket.list(opts)}
+ async list(opts){try{await this.usar("A")}catch{throw Error("QC-E4")}try{return await this.bucket.list(opts)}catch{throw Error("QC-E5")}}
  async put(key,data,opts){await this.usar("A");return this.bucket.put(key,data,opts)}
  async get(key){await this.usar("B");return this.bucket.get(key)}
  async head(key){await this.usar("B");return this.bucket.head(key)}
