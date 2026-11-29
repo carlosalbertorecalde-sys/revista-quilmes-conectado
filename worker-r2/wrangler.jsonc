@@ -1,0 +1,12 @@
+{
+  "name": "revista-quilmes-admin",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-11-23",
+  "keep_vars": true,
+  "r2_buckets": [
+    {
+      "binding": "QC_IMAGENES",
+      "bucket_name": "quilmes-conectado-imagenes"
+    }
+  ]
+}
