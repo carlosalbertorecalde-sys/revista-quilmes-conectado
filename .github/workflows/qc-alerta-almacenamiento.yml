@@ -70,7 +70,12 @@ jobs:
           req=urllib.request.Request("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/monitor/github",data=b"",method="POST",headers={"Authorization":"Bearer "+token,"User-Agent":"Mozilla/5.0","Accept":"application/json"})
           try:
               with op.open(req,timeout=25) as r:data=json.load(r)
-          except urllib.error.HTTPError as e: sys.exit("Monitor no disponible; HTTP "+str(e.code))
+          except urllib.error.HTTPError as e:
+              try: detail=json.load(e).get("diagnostico")
+              except Exception: detail=None
+              if detail in ("keys-fetch","keys-http","keys-parse","keys-match","key-import","key-format","signature"):
+                  print("Etapa de rechazo del Worker:",detail,flush=True)
+              sys.exit("Monitor no disponible; HTTP "+str(e.code))
           except Exception:sys.exit("No se pudo verificar el monitor")
           if data.get("notify") is True and data.get("level") in (7,8,9):
               print("::error::Quilmes Conectado: umbral preventivo de "+str(data["level"])+" GB alcanzado. Revisar almacenamiento.")
