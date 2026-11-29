@@ -1,0 +1,77 @@
+name: QC desplegar autorizacion OIDC de avisos
+on:
+  push:
+    branches: [feature/r2-activacion-segura]
+    paths: [worker-r2/OIDC-REQUEST]
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  desplegar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2/tests/*.test.mjs && node --check worker-r2/src/worker.mjs
+      - name: Actualizar exclusivamente el Worker R2 activo sin tocar cuotas ni datos
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request
+          p=pathlib.Path("worker-r2")
+          assert (p/"OIDC-REQUEST").read_text().strip()=="ENABLE_OIDC_MONITOR_ONLY"
+          cfg=json.loads((p/"wrangler.active.jsonc").read_text())
+          assert cfg["name"]=="revista-quilmes-r2" and cfg["vars"]=={"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}
+          assert cfg["triggers"]=={"crons":["*/15 * * * *"]}
+          assert cfg["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-imagenes"}]
+          assert cfg["durable_objects"]=={"bindings":[{"name":"QC_CUOTA","class_name":"CuotaQC"}]}
+          assert cfg["migrations"]==[{"tag":"v1","new_sqlite_classes":["CuotaQC"]}]
+          assert not cfg.get("routes") and not cfg.get("route")
+          url="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/revista-quilmes-r2/settings"
+          req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+          with urllib.request.urlopen(req,timeout=20) as r:d=json.load(r)
+          assert d["success"]
+          b={x["name"]:x for x in d["result"]["bindings"]}
+          assert b["QC_ACTIVAR"].get("text")=="1"
+          assert b["QC_IMAGENES"].get("bucket_name")=="quilmes-conectado-imagenes"
+          assert b["QC_PREVIEW_SECRET"].get("type")=="secret_text"
+          print("Worker R2 activo y vinculaciones verificadas")
+          PY
+          rollback() {
+            echo "::error::Verificacion fallida; restaurando codigo previo con cuota activa"
+            git show HEAD^:worker-r2/src/worker.mjs > worker-r2/src/worker.mjs
+            npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.active.jsonc
+          }
+          trap rollback ERR
+          npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.active.jsonc
+          python3 - <<'PY'
+          import json,urllib.request,urllib.error,time
+          base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          for i in range(10):
+              try:
+                  with urllib.request.urlopen(base+"/health",timeout=15) as r:d=json.load(r)
+                  assert d["cargasHabilitadas"] and d["control"] and d["vinculacion"]
+                  req=urllib.request.Request(base+"/monitor/github",method="POST",data=b"")
+                  try:
+                      urllib.request.urlopen(req,timeout=15)
+                  except urllib.error.HTTPError as e:
+                      if e.code==401:
+                          print("Cuota activa y endpoint de avisos rechaza acceso sin identidad")
+                          break
+              except Exception: pass
+              time.sleep(6)
+          else:raise SystemExit("No se verifico el monitor")
+          PY
+          trap - ERR

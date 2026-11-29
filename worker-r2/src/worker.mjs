@@ -2,6 +2,7 @@ import { ControlCarga } from "./control.mjs";
 import { PresupuestoR2 } from "./operaciones.mjs";
 import { enviarAviso } from "./avisos.mjs";
 import { autorizarMonitor } from "./monitor.mjs";
+import { autorizarGithub } from "./github-oidc.mjs";
 import { confirmarEdicion, clienteGit } from "./confirmacion.mjs";
 export class CuotaQC {
   constructor(ctx,env){this.env=env;this.bucket=new PresupuestoR2(ctx.storage,env.QC_IMAGENES);this.control=new ControlCarga(ctx.storage,this.bucket)}
@@ -72,6 +73,12 @@ export default {
   }
   if(env.QC_ACTIVAR!=="1")return json({error:"Integración aún deshabilitada"},503);
   try{
+   if(p==="/monitor/github"&&method==="POST"){
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarGithub(request))return json({error:"No autorizado"},401);
+    const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+    const r=await stub.fetch("https://interno/aviso-github",{method:"POST"});
+    return json(await r.json(),r.status);
+   }
    if(p==="/monitor/aviso"&&method==="POST"){
     if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
