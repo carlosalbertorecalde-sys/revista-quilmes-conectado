@@ -68,7 +68,7 @@ test("mantenimiento en modo seguro no activa avisos ni borrados",async()=>{
  const r=await f.quota.fetch(request("/mantenimiento","POST"));
  assert.equal(r.status,200);
  const body=await r.json();
- assert.equal(body.avisos.enviados,0);
+ assert.equal(body.enviados,0);
  assert.deepEqual(body.limpieza,{soloInforme:true,deshabilitada:true});
  assert.equal(f.writes(),0);
 });
