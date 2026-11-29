@@ -16,6 +16,7 @@ export class PresupuestoR2{
  async list(opts){await this.usar("A");return this.bucket.list(opts)}
  async put(key,data,opts){await this.usar("A");return this.bucket.put(key,data,opts)}
  async get(key){await this.usar("B");return this.bucket.get(key)}
+ async head(key){await this.usar("B");return this.bucket.head(key)}
 }
 
 export function reconciliarEstado(s,bytes){

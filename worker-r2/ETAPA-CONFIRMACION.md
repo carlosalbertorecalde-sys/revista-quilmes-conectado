@@ -1,0 +1,2 @@
+# Coordinación de guardado
+En modo R2 el avance de main por el panel pasa por la misma instancia de control que la revisión de imágenes. Comprueba padre único, versión esperada y existencia de referencias R2 nuevas; no fuerza actualizaciones. El modo actual GitHub queda intacto mientras QC_R2=false. No es una protección frente a escrituras directas por fuera del panel. No autoriza borrado real: falta revisar coordinación con otros escritores, historial y recuperación, y probar con R2 activo. No registrar ni persistir credenciales. No desplegado.

@@ -1,6 +1,7 @@
 import { ControlCarga } from "./control.mjs";
 import { PresupuestoR2 } from "./operaciones.mjs";
 import { enviarAviso } from "./avisos.mjs";
+import { confirmarEdicion, clienteGit } from "./confirmacion.mjs";
 export class CuotaQC {
   constructor(ctx,env){this.env=env;this.bucket=new PresupuestoR2(ctx.storage,env.QC_IMAGENES);this.control=new ControlCarga(ctx.storage,this.bucket)}
   async fetch(request){
@@ -11,6 +12,11 @@ export class CuotaQC {
         const key="qc/"+crypto.randomUUID()+".webp";
         const r=await this.control.guardar(key,await request.arrayBuffer());
         return Response.json(r,{status:r.status});
+      }
+      if(request.method==="POST"&&path==="/confirmar"){
+        const input=await request.json(),auth=request.headers.get("Authorization");
+        const result=await this.control.serial(()=>confirmarEdicion(input,clienteGit(auth),async key=>Boolean(await this.bucket.head(key))));
+        return Response.json(result);
       }
       if(request.method==="POST"&&path==="/mantenimiento"){
         const r=await this.control.reconciliar();
@@ -57,6 +63,12 @@ export default {
     }
     if(p==="/api/estado"&&method==="GET"){
      const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));const r=await stub.fetch("https://interno/estado");return json(await r.json(),r.status,true);
+    }
+    if(p==="/api/confirmar"&&method==="POST"){
+     const input=JSON.parse(new TextDecoder().decode(await cuerpoLimitado(request,2000)));
+     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+     const r=await stub.fetch("https://interno/confirmar",{method:"POST",headers:{Authorization:request.headers.get("Authorization"),"Content-Type":"application/json"},body:JSON.stringify(input)});
+     return json(await r.json(),r.status,true);
     }
     if(p==="/api/vista"&&method==="POST"){
      const keys=JSON.parse(new TextDecoder().decode(await cuerpoLimitado(request,100000)));
