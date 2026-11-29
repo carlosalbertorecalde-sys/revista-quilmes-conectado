@@ -42,6 +42,15 @@ jobs:
           base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
           auth={"Authorization":"Bearer "+secret}
           state=call(base+"/monitor/mantenimiento",auth,"POST",b"")
+          import time
+          maintenance=call(base+"/monitor/mantenimiento",auth)
+          auto=maintenance.get("automatica")
+          if auto is None:
+              print("::warning::Primera ejecución de limpieza automática todavía no registrada.")
+          else:
+              print("Limpieza automática:",auto.get("estado"),"candidatos:",auto.get("candidatos"),"eliminados:",auto.get("eliminados"))
+              age=time.time()*1000-auto.get("at",0)
+              if auto.get("estado")!="verificada" or age>36*3600000 or age<0:sys.exit("Limpieza suspendida o sin revisión reciente; no forzar borrados")
           head=git("git/ref/heads/main")["object"]["sha"]
           manifests=[json.loads(base64.b64decode(git("contents/"+p+"?ref="+head)["content"])) for p in ("anuncios.json","borrador.json")]
           import time
@@ -63,6 +72,6 @@ jobs:
           status=call(base+"/monitor/mantenimiento",auth)
           revision=status.get("revision") or {}
           if report.get("soloInforme") is not True or revision.get("soloInforme") is not True or not status.get("ultimaConciliacion"):sys.exit("Informe no confirmado")
-          print("Conciliación e informe de ambas ediciones verificados. No se eliminaron imágenes.")
+          print("Conciliación e informe de ambas ediciones verificados. El informe no realiza borrados.")
           print("Objetos protegidos:",revision["protegidos"],"Candidatos:",revision["candidatos"],"Confirmados:",revision["confirmados"])
           PY
