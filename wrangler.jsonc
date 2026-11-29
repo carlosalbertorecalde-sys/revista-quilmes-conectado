@@ -1,5 +1,5 @@
 // SOLO DIAGNOSTICO DE PREVIEW. No fusionar este archivo en main ni usar wrangler deploy.
-// Sin bindings de datos, secretos, migraciones ni cron. Configuracion real en worker-r2/.
+// Binding R2 de pruebas exclusivamente en previews. Sin secretos ni cron.
 {
   "name": "revista-quilmes-admin",
   "main": "worker-r2/src/worker.mjs",
@@ -16,6 +16,12 @@
       "QC_MONITOR_ACTIVO": "0",
       "QC_AVISOS_ACTIVOS": "0",
       "QC_REVISION_ACTIVA": "0"
-    }
+    },
+    "r2_buckets": [
+      {
+        "binding": "QC_IMAGENES",
+        "bucket_name": "quilmes-conectado-pruebas"
+      }
+    ]
   }
 }
