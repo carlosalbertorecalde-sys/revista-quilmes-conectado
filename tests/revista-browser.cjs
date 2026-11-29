@@ -5,6 +5,7 @@ const {chromium}=require('playwright');
 const official='https://revista-quilmes-conectado.pages.dev';
 const api='https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/';
 const root=process.cwd();
+const r2Mode=process.env.QC_TEST_R2==='1',r2='https://revista-quilmes-r2.carlosalbertorecalde.workers.dev';
 function fixturePdf(){
  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 500] /Resources << >> /Contents 4 0 R >>','<< /Length 25 >>\nstream\n0 0 1 rg 20 20 90 90 re f\nendstream','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 300] /Resources << >> /Contents 6 0 R >>','<< /Length 25 >>\nstream\n1 0 0 rg 30 30 90 90 re f\nendstream'];
  let s='%PDF-1.4\n',offset=[0];for(let i=0;i<objects.length;i++){offset.push(Buffer.byteLength(s));s+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}const xref=Buffer.byteLength(s);s+='xref\n0 '+offset.length+'\n0000000000 65535 f \n'+offset.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offset.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';return Buffer.from(s);
@@ -14,7 +15,7 @@ function fixturePdf(){
  const ctx=await browser.newContext({viewport:{width:412,height:870},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  let head='fixture-head',current={_pages:2,_layouts:{1:1}},draft={_pages:8,_layouts:{1:1,2:2},1:{name:'Existing',image:'anuncios/existing.webp'},7:{name:'Keep',image:'anuncios/keep.webp'}},draftSha='draft-start',tree=null,commits=0,writes=0,conflict=false,failReload=false,reloadFailed=false;
  const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PUT,PATCH,OPTIONS','access-control-allow-headers':'*'};
- const logs=[];
+ const logs=[];let r2Writes=0,r2Blocked=false;const r2Keys=new Set();
  await ctx.route('**/*',async r=>{
   const req=r.request(),url=new URL(req.url());
   if(req.url().startsWith(api)){
@@ -34,10 +35,31 @@ function fixturePdf(){
    else{throw Error('Unexpected API route '+method+' '+p);}
    logs.push(method+' '+p);return r.fulfill({status,headers:cors,contentType:'application/json',body:JSON.stringify(out)});
   }
+  if(url.origin===r2){
+   assert.equal(r2Mode,true);
+   const method=req.method(),p=url.pathname;
+   if(method==='OPTIONS')return r.fulfill({status:204,headers:cors});
+   if(p.startsWith('/imagenes/'))return r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j9XcAAAAASUVORK5CYII=','base64')});
+   assert.equal(req.headers().authorization,'Bearer fixture-only');
+   let out,status=200;
+   if(p==='/api/carga'&&method==='POST'){
+    assert.equal(req.headers()['content-type'],'image/webp');
+    if(r2Blocked){status=507;out={ok:false};}
+    else{const key='qc/00000000-0000-4000-8000-'+String(++r2Writes).padStart(12,'0')+'.webp';r2Keys.add(key);assert.ok(req.postDataBuffer().length>=12);out={ok:true,key};status=201;}
+   }else if(p==='/api/vista'&&method==='POST'){
+    out={};for(const k of req.postDataJSON()){assert.ok(r2Keys.has(k));out[k]=r2+'/imagenes/'+k+'?exp=9999999999&sig='+'a'.repeat(64);}
+   }else if(p==='/api/confirmar'&&method==='POST'){
+    const body=req.postDataJSON();assert.equal(body.head,head);
+    if(conflict){status=409;out={ok:false};}
+    else{const entry=tree.find(x=>x.path==='borrador.json');assert.ok(entry);draft=JSON.parse(entry.content);for(const a of Object.values(draft)){if(a?.image?.startsWith(r2))assert.ok(r2Keys.has(a.image.slice((r2+'/imagenes/').length)));}
+    draftSha='draft-'+commits;head=body.commit;if(failReload)reloadFailed=true;out={ok:true,sha:head};}
+   }else throw Error('Unexpected Worker mock route '+method+' '+p);
+   logs.push(method+' R2 '+p);return r.fulfill({status,headers:cors,contentType:'application/json',body:JSON.stringify(out)});
+  }
   if(url.origin===official||url.origin==='https://preview.invalid'){
    const rel=decodeURIComponent(url.pathname).replace(/^\//,'')||'index.html';
    const f=path.resolve(root,rel);
-   if(f.startsWith(root+path.sep)&&fs.existsSync(f)&&fs.statSync(f).isFile()){const ext=path.extname(f),types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json'};return r.fulfill({path:f,contentType:types[ext]||'application/octet-stream'});}
+   if(f.startsWith(root+path.sep)&&fs.existsSync(f)&&fs.statSync(f).isFile()){const ext=path.extname(f),types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json'};if(rel==='admin.html'){const html=fs.readFileSync(f,'utf8').replace(/const QC_R2=(?:false|true),/,'const QC_R2='+r2Mode+',');return r.fulfill({body:html,contentType:'text/html'});}return r.fulfill({path:f,contentType:types[ext]||'application/octet-stream'});}
    return r.fulfill({status:404,body:'fixture not found'});
   }
   return r.abort('blockedbyclient');
@@ -157,6 +179,16 @@ function fixturePdf(){
 
 
 
+ if(r2Mode){
+  assert.ok(r2Writes>0);assert.ok(logs.some(s=>s==='POST R2 /api/confirmar'));assert.ok(!logs.some(s=>s.startsWith('PUT contents/anuncios/')||s==='POST git/blobs'||s.startsWith('PATCH git/refs/heads/')));
+  const ref=Object.values(draft).find(x=>x?.image?.startsWith(r2))?.image;assert.ok(ref);
+  assert.equal(await page.evaluate(s=>qcR2Ref(s),ref),true);
+  const signed=await page.evaluate(async s=>(await qcVista([s])).get(s),ref);assert.ok(signed.startsWith(ref+'?exp='));
+  const before=JSON.stringify(draft),beforeCommits=commits,beforeWrites=r2Writes;
+  r2Blocked=true;await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles([file('quota-blocked.png',v)]);await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('9 GB'));assert.equal(JSON.stringify(draft),before);assert.equal(commits,beforeCommits);assert.equal(r2Writes,beforeWrites);r2Blocked=false;
+  await page.locator('#smartClose').click();
+  console.log('OK: R2 mock upload, signed draft preview, atomic confirmation, 9 GB rejection without GitHub fallback');
+ }
  assert.deepEqual(errors,[]);console.log('OK: browser image batch, mixed PDF, existing ads, preview-origin lock, atomic mock conflict');
  console.log('OK: fill partial, fill empty, schedule guard, reject PDF in ads mode');
  }finally{await browser.close();}
