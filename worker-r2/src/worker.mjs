@@ -74,7 +74,8 @@ export default {
   if(env.QC_ACTIVAR!=="1")return json({error:"Integración aún deshabilitada"},503);
   try{
    if(p==="/monitor/github"&&method==="POST"){
-    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarGithub(request))return json({error:"No autorizado"},401);
+    let stage="claims";
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarGithub(request,fetch,Date.now(),s=>{stage=s}))return json({error:"No autorizado",...(stage==="claims"?{}:{diagnostico:stage})},401);
     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
     const r=await stub.fetch("https://interno/aviso-github",{method:"POST"});
     return json(await r.json(),r.status);
