@@ -1,0 +1,114 @@
+name: QC activar y comprobar Worker R2 independiente
+on:
+  push:
+    branches: [feature/r2-activacion-segura]
+    paths: [worker-r2/ACTIVATE-REQUEST]
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  activar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2/tests/*.test.mjs && node --check worker-r2/src/worker.mjs
+      - name: Activar solo R2 independiente y verificar inventario real
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+          QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+          p=pathlib.Path("worker-r2")
+          assert (p/"ACTIVATE-REQUEST").read_text().strip()=="ENABLE_R2_CONTROL_ONLY"
+          inactive=json.loads((p/"wrangler.release.jsonc").read_text())
+          active=json.loads((p/"wrangler.active.jsonc").read_text())
+          assert inactive["name"]==active["name"]=="revista-quilmes-r2"
+          assert inactive["main"]==active["main"]=="src/worker.mjs"
+          assert inactive["vars"]=={"QC_ACTIVAR":"0","QC_MONITOR_ACTIVO":"0","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}
+          assert active["vars"]=={"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}
+          assert inactive["triggers"]=={"crons":[]}
+          assert active["triggers"]=={"crons":["*/15 * * * *"]}
+          assert active["r2_buckets"]==inactive["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-imagenes"}]
+          assert active["durable_objects"]==inactive["durable_objects"]=={"bindings":[{"name":"QC_CUOTA","class_name":"CuotaQC"}]}
+          assert active["migrations"]==inactive["migrations"]==[{"tag":"v1","new_sqlite_classes":["CuotaQC"]}]
+          assert not active.get("routes") and not active.get("route") and active["preview_urls"] is False
+          assert "const QC_R2=false," in pathlib.Path("admin.html").read_text()
+          base="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/"
+          def get(path):
+              req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+              with urllib.request.urlopen(req,timeout=20) as r: d=json.load(r)
+              if not d.get("success"): raise RuntimeError("Configuracion no verificable")
+              return d["result"]
+          old=get("revista-quilmes-admin/settings")
+          assert isinstance(old["bindings"],list)
+          b={x["name"]:x for x in get("revista-quilmes-r2/settings")["bindings"]}
+          assert b["QC_ACTIVAR"].get("text")=="0"
+          assert b["QC_IMAGENES"].get("bucket_name")=="quilmes-conectado-imagenes"
+          assert b["QC_CUOTA"].get("type")=="durable_object_namespace"
+          assert b["QC_PREVIEW_SECRET"].get("type")=="secret_text"
+          print("Precondiciones verificadas: Worker anterior existe, nuevo destino deshabilitado.")
+          PY
+          rollback() {
+            echo "::error::Verificacion fallida: restaurando el Worker R2 a modo deshabilitado"
+            npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.release.jsonc || echo "::error::No se pudo confirmar restauracion; revisar solo el Worker R2 nuevo"
+          }
+          trap rollback ERR
+          secret="$QC_MONITOR_SECRET"
+          if [ -z "$secret" ]; then secret="$(openssl rand -hex 32)"; fi
+          test "${#secret}" -ge 32 && test "${#secret}" -le 256
+          echo "::add-mask::$secret"
+          printf '%s' "$secret" | npx --yes wrangler@4.169.1 secret put QC_MONITOR_SECRET --config worker-r2/wrangler.release.jsonc
+          npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.active.jsonc
+          export QC_SMOKE_SECRET="$secret"
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, time
+          api="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/revista-quilmes-r2/settings"
+          req=urllib.request.Request(api,headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+          with urllib.request.urlopen(req,timeout=20) as r: result=json.load(r)
+          assert result["success"]
+          b={x["name"]:x for x in result["result"]["bindings"]}
+          for k,v in {"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}.items(): assert b[k].get("text")==v
+          assert b["QC_IMAGENES"].get("bucket_name")=="quilmes-conectado-imagenes"
+          assert b["QC_CUOTA"].get("type")=="durable_object_namespace"
+          assert b["QC_PREVIEW_SECRET"].get("type")=="secret_text"
+          assert b["QC_MONITOR_SECRET"].get("type")=="secret_text"
+          base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(path,headers=None,method="GET",data=None):
+              req=urllib.request.Request(base+path,headers={"User-Agent":"Mozilla/5.0","Accept":"application/json",**(headers or {})},method=method,data=data)
+              try:
+                  with op.open(req,timeout=15) as r: return r.status,json.load(r)
+              except urllib.error.HTTPError as e: return e.code,{}
+          for i in range(4):
+              try:
+                  status,health=call("/health")
+                  if status==200 and health.get("cargasHabilitadas") is True: break
+              except Exception: pass
+              time.sleep(8)
+          else: raise SystemExit("Worker activo no verificable por HTTPS")
+          assert health.get("vinculacion") is True and health.get("control") is True
+          assert call("/monitor/estado")[0]==401
+          status,state=call("/monitor/estado",{"Authorization":"Bearer "+os.environ["QC_SMOKE_SECRET"]})
+          assert status==200 and state.get("version")==1 and isinstance(state.get("bytes"),int) and state["bytes"]>=0 and state.get("limite")==9000000000
+          status,_=call("/api/carga",{"Origin":"https://revista-quilmes-conectado.pages.dev","Content-Type":"image/webp"},"POST",b"")
+          assert status==401
+          print("Inventario R2 y contador persistente verificados. Cargas anonimas rechazadas. Limite de 9 GB disponible para cargas autenticadas.")
+          print("Almacenamiento contabilizado (bytes):",state["bytes"])
+          PY
+          unset secret QC_SMOKE_SECRET
+          trap - ERR
+          echo "Control R2 activado; panel original todavia sin cambios"

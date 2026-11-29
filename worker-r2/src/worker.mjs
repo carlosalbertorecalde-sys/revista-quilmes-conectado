@@ -54,6 +54,15 @@ export default {
   if(p==="/health"&&method==="GET")return json({servicio:"quilmes-conectado-r2",vinculacion:Boolean(env.QC_IMAGENES),control:Boolean(env.QC_CUOTA),cargasHabilitadas:env.QC_ACTIVAR==="1"});
   if(env.QC_ACTIVAR!=="1")return json({error:"Integración aún deshabilitada"},503);
   try{
+   if(p==="/monitor/estado"&&method==="GET"){
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
+    const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+    const r=await stub.fetch("https://interno/estado");
+    if(!r.ok)return json({error:"Inventario no disponible"},503);
+    const s=await r.json();
+    if(s.version!==1||!Number.isSafeInteger(s.bytes)||s.bytes<0)return json({error:"Inventario inválido"},503);
+    return json({version:s.version,bytes:s.bytes,limite:9000000000,bloqueado:s.bytes>=9000000000||s.bloqueoBytes!==undefined});
+   }
    if(p==="/monitor/aviso"&&method==="POST"){
     if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
