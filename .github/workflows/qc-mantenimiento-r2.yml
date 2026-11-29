@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -26,15 +26,16 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
           QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
+          QC_GITHUB_READ: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import json,os,pathlib,urllib.request
           p=pathlib.Path("worker-r2")
-          assert (p/"MAINTENANCE-REQUEST").read_text().strip()=="REPORT_ONLY"
-          c=json.loads((p/"wrangler.maintenance.jsonc").read_text())
-          assert c["name"]=="revista-quilmes-r2" and c["vars"]=={"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"1"}
+          assert (p/"MAINTENANCE-REQUEST").read_text().strip()=="REPORT_WITH_SNAPSHOT"
+          c=json.loads((p/"wrangler.active.jsonc").read_text())
+          assert c["name"]=="revista-quilmes-r2" and c["vars"]=={"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}
           assert c["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-imagenes"}]
           assert c["durable_objects"]=={"bindings":[{"name":"QC_CUOTA","class_name":"CuotaQC"}]}
           assert c["triggers"]=={"crons":["*/15 * * * *"]} and not c.get("routes")
@@ -49,35 +50,45 @@ jobs:
           PY
           rollback() {
             echo "::error::No se verificó el mantenimiento; restaurar versión anterior con cuota activa"
-            git show HEAD^:worker-r2/src/worker.mjs > worker-r2/src/worker.mjs
-            git show HEAD^:worker-r2/src/control.mjs > worker-r2/src/control.mjs
-            git show HEAD^:worker-r2/src/revision.mjs > worker-r2/src/revision.mjs
+            git show 45c7b07c612ca31f5147d453e757ec3c1dd26a83:worker-r2/src/worker.mjs > worker-r2/src/worker.mjs
+            git show 45c7b07c612ca31f5147d453e757ec3c1dd26a83:worker-r2/src/control.mjs > worker-r2/src/control.mjs
+            git show 45c7b07c612ca31f5147d453e757ec3c1dd26a83:worker-r2/src/revision.mjs > worker-r2/src/revision.mjs
             npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.active.jsonc
           }
           trap rollback ERR
-          npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.maintenance.jsonc
+          npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.active.jsonc
           python3 - <<'PY'
           import json,os,urllib.request,urllib.error,time
           base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*args,**kwargs):return None
           op=urllib.request.build_opener(NoRedirect())
-          def call(path,method="GET",auth=True):
+          def call(path,method="GET",auth=True,body=None):
               h={"User-Agent":"Mozilla/5.0","Accept":"application/json"}
               if auth:h["Authorization"]="Bearer "+os.environ["QC_MONITOR_SECRET"]
-              q=urllib.request.Request(base+path,headers=h,method=method,data=b"" if method=="POST" else None)
+              q=urllib.request.Request(base+path,headers=h,method=method,data=(body if body is not None else b"") if method=="POST" else None)
               try:
                   with op.open(q,timeout=25) as r:return r.status,json.load(r)
               except urllib.error.HTTPError as e:return e.code,{}
+          import base64
+          def git(path):
+              url="https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/"+path
+              req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["QC_GITHUB_READ"],"Accept":"application/vnd.github+json","User-Agent":"QC-Mantenimiento"})
+              with op.open(req,timeout=20) as r:return json.load(r)
+          head=git("git/ref/heads/main")["object"]["sha"]
+          manifests=[json.loads(base64.b64decode(git("contents/"+name+"?ref="+head)["content"])) for name in ("anuncios.json","borrador.json")]
+          snapshot=json.dumps({"head":head,"manifests":manifests},separators=(",",":")).encode()
+          assert len(snapshot)<=2000000
           for i in range(8):
               try:
                   h,health=call("/health",auth=False)
                   s,state=call("/monitor/estado")
                   a,_=call("/monitor/mantenimiento",auth=False)
                   m,report=call("/monitor/mantenimiento","POST")
+                  j,report=call("/monitor/informe","POST",body=snapshot)
                   v,status=call("/monitor/mantenimiento")
-                  print("Intento",i+1,"salud",h,"cuota",s,"sin clave",a,"mantenimiento",m,"estado",v)
-                  if h==200 and health.get("cargasHabilitadas") is True and s==200 and state.get("limite")==9000000000 and a==401 and m==200 and report.get("limpieza",{}).get("soloInforme") is True and v==200 and status.get("ultimaConciliacion") and status.get("revision",{}).get("soloInforme") is True:
+                  print("Intento",i+1,"salud",h,"cuota",s,"sin clave",a,"mantenimiento",m,"informe",j,"estado",v)
+                  if h==200 and health.get("cargasHabilitadas") is True and s==200 and state.get("limite")==9000000000 and a==401 and m==200 and j==200 and report.get("soloInforme") is True and v==200 and status.get("ultimaConciliacion") and status.get("revision",{}).get("soloInforme") is True:
                       print("Mantenimiento diario verificado:",status["ultimaConciliacion"])
                       print("Informe sin borrados; objetos protegidos:",status["revision"]["protegidos"],"candidatos:",status["revision"]["candidatos"])
                       break

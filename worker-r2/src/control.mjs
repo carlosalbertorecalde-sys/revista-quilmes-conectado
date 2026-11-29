@@ -72,11 +72,12 @@ export class ControlCarga {
       return {ultimaConciliacion:dia||null,revision:r?{at:r.at,protegidos:r.protegidos,candidatos:Object.keys(r.first).length,confirmados:r.confirmados.length,soloInforme:true}:null};
     });
   }
-  async revisarLimpieza(now=Date.now()){
+  async revisarLimpieza(now=Date.now(),snapshot=null){
     return this.serial(async()=>{
       const previous=await this.store.get("revisionLimpieza");
       if(previous&&now-previous.at<86400000)return {revisado:false,confirmados:previous.confirmados.length,soloInforme:true};
-      const {head,manifests}=await edicionesGit();
+      const {head,manifests}=snapshot===null?await edicionesGit():snapshot;
+      if(!/^[a-f0-9]{40}$/.test(head||'')||!Array.isArray(manifests)||manifests.length!==2)throw Error('Instantánea inválida');
       const objects=await inventarioObjetos(this.bucket);
       const plan=planLimpieza(manifests,objects,now);
       const next=segundaRevision(previous,plan,now,head);
