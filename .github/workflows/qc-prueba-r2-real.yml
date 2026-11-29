@@ -1,0 +1,106 @@
+name: QC prueba real aislada de imagen R2
+on:
+  push:
+    branches: [feature/r2-activacion-segura]
+    paths: [worker-r2/SMOKE-REQUEST]
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-prueba-aislada
+  cancel-in-progress: false
+jobs:
+  probar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2/tests/*.test.mjs
+      - name: Probar depósito aislado y retirar únicamente recursos de prueba
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TEST_NAME="qc-r2-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          export TEST_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$TEST_SECRET"
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request
+          p=pathlib.Path("worker-r2")
+          assert (p/"SMOKE-REQUEST").read_text().strip()=="ISOLATED_R2_IMAGE"
+          c=json.loads((p/"wrangler.smoke.jsonc").read_text())
+          assert c["name"]=="qc-r2-smoke-placeholder" and c["main"]=="src/prueba-r2-real.mjs"
+          assert c["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-pruebas"}]
+          assert c["triggers"]=={"crons":[]} and not c.get("routes") and not c.get("route")
+          name=os.environ["TEST_NAME"]
+          assert name.startswith("qc-r2-smoke-")
+          u="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts"
+          q=urllib.request.Request(u,headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+          with urllib.request.urlopen(q,timeout=20) as r:d=json.load(r)
+          assert d["success"] and not any(x.get("id")==name for x in d["result"])
+          c["name"]=name
+          (p/"wrangler.smoke.generated.jsonc").write_text(json.dumps(c))
+          print("Depósito de pruebas y nombre temporal verificados")
+          PY
+          CFG=worker-r2/wrangler.smoke.generated.jsonc
+          cleanup() {
+            code=$?
+            trap - EXIT
+            set +e
+            if [ -f /tmp/qc-smoke-key ]; then
+              key="$(cat /tmp/qc-smoke-key)"
+              if [[ "$key" =~ ^qc/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$ ]]; then
+                npx --yes wrangler@4.169.1 r2 object delete "quilmes-conectado-pruebas/$key" --remote --config "$CFG" || code=1
+              else code=1; fi
+            fi
+            npx --yes wrangler@4.169.1 delete --name "$TEST_NAME" --config "$CFG" --force || code=1
+            exit "$code"
+          }
+          trap cleanup EXIT
+          npx --yes wrangler@4.169.1 deploy --config "$CFG"
+          printf '%s' "$TEST_SECRET" | npx --yes wrangler@4.169.1 secret put QC_MONITOR_SECRET --config "$CFG"
+          python3 -u - <<'PY'
+          import base64,json,os,pathlib,re,time,urllib.request,urllib.error
+          base="https://"+os.environ["TEST_NAME"]+".carlosalbertorecalde.workers.dev"
+          payload=base64.b64decode("UklGRjoAAABXRUJQVlA4IC4AAAAQAgCdASoQABAAAUAmJaACdLoB+AH4AAPIAP7r3i/9Jo1T8fVg/+sqvkqP2zAA")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(path,auth=True,data=None):
+              h={"User-Agent":"Mozilla/5.0"}
+              if auth:h["Authorization"]="Bearer "+os.environ["TEST_SECRET"]
+              if data is not None:h["Content-Type"]="image/webp"
+              try:
+                  with op.open(urllib.request.Request(base+path,headers=h,data=data),timeout=25) as r:return r.status,r.read()
+              except urllib.error.HTTPError as e:return e.code,b""
+          for i in range(8):
+              try:
+                  unauth,_=call("/estado",False)
+                  status,b=call("/estado")
+                  if unauth==401 and status==200:break
+              except Exception:pass
+              time.sleep(5)
+          else:raise SystemExit("Entorno aislado no disponible")
+          before=json.loads(b)["bytes"]
+          status,b=call("/carga",data=payload)
+          assert status==201,"Carga real no confirmada"
+          saved=json.loads(b)
+          key=saved["key"]
+          assert re.fullmatch(r"qc/[0-9a-f-]{36}\.webp",key)
+          pathlib.Path("/tmp/qc-smoke-key").write_text(key)
+          assert call("/estado",False)[0]==401
+          status,b=call("/estado")
+          assert status==200 and json.loads(b)["bytes"]==before+len(payload)
+          assert call("/imagen/"+key)[0]==403
+          path="/imagen/"+key+"?exp="+str(saved["exp"])+"&sig="+saved["sig"]
+          status,data=call(path)
+          assert status==200 and data==payload
+          assert call(path,False)[0]==401
+          print("PRUEBA_R2_REAL_OK: imagen guardada, contador actualizado, firma verificada y bytes recuperados idénticos")
+          PY

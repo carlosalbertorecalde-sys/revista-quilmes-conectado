@@ -1,0 +1,32 @@
+{
+  "name": "qc-r2-smoke-placeholder",
+  "main": "src/prueba-r2-real.mjs",
+  "compatibility_date": "2026-11-23",
+  "workers_dev": true,
+  "preview_urls": false,
+  "r2_buckets": [
+    {
+      "binding": "QC_IMAGENES",
+      "bucket_name": "quilmes-conectado-pruebas"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QC_CUOTA",
+        "class_name": "CuotaQC"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CuotaQC"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": []
+  }
+}
