@@ -1,11 +1,11 @@
 name: R2 pruebas aisladas
 on:
   push:
-    branches: [feature/r2-control-almacenamiento]
+    branches: [feature/r2-control-almacenamiento, feature/r2-activacion-segura]
 permissions:
   contents: read
 concurrency:
-  group: r2-pruebas-aisladas
+  group: r2-pruebas-aisladas-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   unitarias:

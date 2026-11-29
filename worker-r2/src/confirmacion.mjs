@@ -9,7 +9,7 @@ export function validarPadre(commit,head){
 
 export function referenciasR2(manifests){
  if(!Array.isArray(manifests)||manifests.length!==2)throw Error("Ediciones incompletas");
- const prefix="https://revista-quilmes-admin.carlosalbertorecalde.workers.dev/imagenes/",keys=new Set();
+ const prefix="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/",keys=new Set();
  for(const m of manifests){
   if(!m||!Number.isInteger(m._pages)||m._pages<1||m._pages>10000||!m._layouts||typeof m._layouts!=="object"||Array.isArray(m._layouts))throw Error("Edición inválida");
   for(const [n,a] of Object.entries(m)){

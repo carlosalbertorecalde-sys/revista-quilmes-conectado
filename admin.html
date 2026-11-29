@@ -7,17 +7,17 @@
 'use strict';const OWNER='carlosalbertorecalde-sys',REPO='revista-quilmes-conectado',BRANCH=location.origin==='https://revista-quilmes-conectado.pages.dev'?'main':null;const $=id=>document.getElementById(id);let token='',manifest={},manifestSha=null,connected=false,editionPath='anuncios.json';const api='https://api.github.com/repos/'+OWNER+'/'+REPO+'/contents/';
 
 // Mantener desactivado hasta validar Worker y protecciones.
-const QC_R2=false,QC_WORKER='https://revista-quilmes-admin.carlosalbertorecalde.workers.dev';
+const QC_R2=false,QC_WORKER='https://revista-quilmes-r2.carlosalbertorecalde.workers.dev';
 function qcR2Ref(s){return typeof s==='string'&&/^https:\/\/revista-quilmes-admin\.carlosalbertorecalde\.workers\.dev\/imagenes\/qc\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/.test(s)}
 // Cliente para futura integración de las cargas. No guarda credenciales.
 async function subirImagen(bytes,token,fetcher=fetch){
   if(!(bytes instanceof Uint8Array)||bytes.byteLength<12||bytes.byteLength>5000000)throw Error("Imagen WebP de hasta 5 MB requerida.");
   if(typeof token!=="string"||!token.trim())throw Error("Conectá la administración.");
-  const response=await fetcher("https://revista-quilmes-admin.carlosalbertorecalde.workers.dev/api/carga",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"image/webp"},body:bytes,redirect:"error",cache:"no-store"});
+  const response=await fetcher("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/api/carga",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"image/webp"},body:bytes,redirect:"error",cache:"no-store"});
   const result=await response.json().catch(()=>({}));
   if(!response.ok||result.ok!==true)throw Error(response.status===507?"Almacenamiento próximo a 9 GB: carga bloqueada.":result.error||"Carga R2 no confirmada.");
   if(typeof result.key!=="string"||!/^qc\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/.test(result.key))throw Error("Referencia R2 inválida.");
-  return "https://revista-quilmes-admin.carlosalbertorecalde.workers.dev/imagenes/"+result.key;
+  return "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/"+result.key;
 }
 
 async function qcVista(refs){

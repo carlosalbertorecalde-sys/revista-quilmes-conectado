@@ -3,7 +3,7 @@ export function planLimpieza(manifests,objects,now){
   if(!Array.isArray(manifests)||manifests.length!==2||!Array.isArray(objects)||!Number.isFinite(now))throw Error("Inventario o ediciones incompletos");
   const protectedKeys=new Set();
   const keyRE=/^qc\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
-  const origin="https://revista-quilmes-admin.carlosalbertorecalde.workers.dev";
+  const origin="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev";
   for(const m of manifests){
     if(!m||!Number.isInteger(m._pages)||m._pages<1||typeof m._layouts!=="object"||!m._layouts||Array.isArray(m._layouts))throw Error("Edición inválida");
     for(const [slot,item] of Object.entries(m)){

@@ -37,31 +37,10 @@ export class CuotaQC {
   }
 }
 import {claveValida,propietario,publicada,cuerpoLimitado,firma,verificarFirma} from "./seguridad.mjs";
-const PANEL="https://revista-quilmes-conectado.pages.dev", WORKER="https://revista-quilmes-admin.carlosalbertorecalde.workers.dev";
+const PANEL="https://revista-quilmes-conectado.pages.dev", WORKER="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 function json(data,status=200,cors=false){return Response.json(data,{status,headers:{...headers,...(cors?{"Access-Control-Allow-Origin":PANEL,"Vary":"Origin"}:{})}})}
 async function ediciones(){return Promise.all(["anuncios.json","borrador.json"].map(async p=>{const r=await fetch(PANEL+"/"+p,{cache:"no-store",redirect:"error"});if(!r.ok)throw Error("Edición no disponible");return r.json()}))}
-
-// Diagnóstico temporal: no habilita API de producción, no acepta archivos ni claves de objetos.
-async function pruebaR2(request,env,url){
- const preview=/^[a-z0-9-]+-revista-quilmes-admin\.carlosalbertorecalde\.workers\.dev$/.test(url.hostname);
- if(!preview||env.QC_ACTIVAR!=="0"||typeof env.QC_PRUEBA_SECRET!=="string"||env.QC_PRUEBA_SECRET.length<32||!env.QC_IMAGENES)return new Response("No disponible",{status:404});
- const h={"Cache-Control":"no-store","Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex"};
- const page=(message,status=200)=>new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prueba R2</title><h1>Quilmes Conectado · Prueba R2</h1><p>'+message+'</p><form method="post" action="/prueba-r2"><label>Clave privada de pruebas <input type="password" name="clave" required maxlength="256" autocomplete="off"></label><button type="submit">Comprobar R2</button></form><p>Solo escribe un marcador fijo de diagnóstico; no modifica la revista.</p></html>',{status,headers:h});
- if(request.method==="GET")return page("Ingresá tu clave para comprobar la escritura y lectura.");
- if(request.method!=="POST"||request.headers.get("Origin")!==url.origin||!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return page("Solicitud no admitida.",403);
- try{
-  const form=new URLSearchParams(new TextDecoder().decode(await cuerpoLimitado(request,2048)));
-  const clave=form.get("clave")||"";
-  const auth=new Request(url.origin,{headers:{Authorization:"Bearer "+clave}});
-  if(!await autorizarMonitor(auth,env.QC_PRUEBA_SECRET))return page("Clave incorrecta.",401);
-  const key="_qc_diagnostico/prueba-r2.txt",value="Quilmes Conectado R2 OK";
-  const stored=await env.QC_IMAGENES.put(key,value,{onlyIf:{etagDoesNotMatch:"*"},httpMetadata:{contentType:"text/plain"}});
-  const found=await env.QC_IMAGENES.get(key);
-  if(!found||await found.text()!==value)return page("Lectura no verificada.",503);
-  return page(stored?"OK: escritura y lectura verificadas. Marcador de 22 bytes guardado.":"OK: marcador existente leído; no se sobrescribió. La escritura fue realizada en una prueba anterior.");
- }catch{return page("No se pudo verificar R2. Revisar configuración.",503)}
-}
 
 export default {
  async scheduled(controller,env,ctx){
@@ -71,7 +50,6 @@ export default {
  },
  async fetch(request,env){
   const url=new URL(request.url),p=url.pathname,method=request.method;
-  if(p==="/prueba-r2")return pruebaR2(request,env,url);
   if(p==="/"&&method==="GET")return new Response("Hello World!");
   if(p==="/health"&&method==="GET")return json({servicio:"quilmes-conectado-r2",vinculacion:Boolean(env.QC_IMAGENES),control:Boolean(env.QC_CUOTA),cargasHabilitadas:env.QC_ACTIVAR==="1"});
   if(env.QC_ACTIVAR!=="1")return json({error:"Integración aún deshabilitada"},503);

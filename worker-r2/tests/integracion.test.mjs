@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {planLimpieza} from "../src/limpieza.mjs";
 import {mensajeAviso,enviarAviso} from "../src/avisos.mjs";
 import {subirImagen} from "../src/cliente.mjs";
-const origin="https://revista-quilmes-admin.carlosalbertorecalde.workers.dev",keys=["qc/00000000-0000-0000-0000-000000000001.webp","qc/00000000-0000-0000-0000-000000000002.webp","qc/00000000-0000-0000-0000-000000000003.webp","qc/00000000-0000-0000-0000-000000000004.webp"],now=1728000000;
+const origin="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev",keys=["qc/00000000-0000-0000-0000-000000000001.webp","qc/00000000-0000-0000-0000-000000000002.webp","qc/00000000-0000-0000-0000-000000000003.webp","qc/00000000-0000-0000-0000-000000000004.webp"],now=1728000000;
 const m=k=>({_pages:1,_layouts:{"1":1},...(k?{"1":{image:origin+"/imagenes/"+k}}:{})});
 const objs=keys.map((key,i)=>({key,size:100,uploaded:i===3?now:0}));
 test("limpieza conserva dos ediciones y cargas recientes",()=>assert.deepEqual(planLimpieza([m(keys[0]),m(keys[1])],objs,now),{protegidos:2,candidatos:[keys[2]],bytes:100,soloInforme:true}));

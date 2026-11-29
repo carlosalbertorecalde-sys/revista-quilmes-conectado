@@ -1,0 +1,3 @@
+# Activación segura de R2
+
+Worker independiente `revista-quilmes-r2`; no sustituir `revista-quilmes-admin`. La configuración de release nace deshabilitada, sin cron, sin avisos ni borrados, y con el panel actual aún usando GitHub (`QC_R2=false`). No fusionar en main la configuración de diagnóstico de raíz. No activar el panel hasta comprobar el Worker, la cuota persistente, las credenciales y las rutas reales de acceso. No guardar secretos en el repositorio. El marcador de pruebas previo no se migra. El límite es de las cargas que pasan por el Worker y no un límite de facturación de Cloudflare.

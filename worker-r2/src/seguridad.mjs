@@ -13,7 +13,7 @@ export function publicada(ms,key,now){
  if(!Array.isArray(ms)||ms.length!==2||!Number.isFinite(now))throw Error("Ediciones inválidas");
  for(const m of ms)if(!m||!Number.isInteger(m._pages)||m._pages<1||m._pages>10000||!m._layouts||typeof m._layouts!=="object"||Array.isArray(m._layouts)||(m._publishAt!==undefined&&!Number.isFinite(Date.parse(m._publishAt))))throw Error("Edición inválida");
  const m=ms.filter(m=>m._publishAt&&Date.parse(m._publishAt)<=now).sort((a,b)=>Date.parse(b._publishAt)-Date.parse(a._publishAt))[0]||ms[0];
- return Object.entries(m).some(([n,a])=>/^[1-9]\d*$/.test(n)&&Number(n)<=m._pages*6&&((Number(n)-1)%6)+1<=Math.max(1,Math.min(6,Number(m._layouts[Math.ceil(Number(n)/6)])||2))&&a?.image==="https://revista-quilmes-admin.carlosalbertorecalde.workers.dev/imagenes/"+key);
+ return Object.entries(m).some(([n,a])=>/^[1-9]\d*$/.test(n)&&Number(n)<=m._pages*6&&((Number(n)-1)%6)+1<=Math.max(1,Math.min(6,Number(m._layouts[Math.ceil(Number(n)/6)])||2))&&a?.image==="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/"+key);
 }
 
 export async function cuerpoLimitado(request,max){

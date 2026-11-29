@@ -25,7 +25,7 @@ jobs:
           secret = os.environ.get("QC_MONITOR_SECRET", "")
           if len(secret) < 32:
               sys.exit("Monitor sin configurar")
-          req = urllib.request.Request("https://revista-quilmes-admin.carlosalbertorecalde.workers.dev/monitor/aviso", data=b"", headers={"Authorization": "Bearer " + secret}, method="POST")
+          req = urllib.request.Request("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/monitor/aviso", data=b"", headers={"Authorization": "Bearer " + secret}, method="POST")
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   return None
