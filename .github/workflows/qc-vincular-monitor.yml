@@ -1,0 +1,74 @@
+name: QC vincular secreto exclusivo del monitor
+on:
+  push:
+    branches: [feature/r2-activacion-segura]
+    paths: [worker-r2/MONITOR-REQUEST]
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vincular secreto cifrado solo al Worker R2 existente
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+          QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request
+          p=pathlib.Path("worker-r2")
+          assert (p/"MONITOR-REQUEST").read_text().strip()=="BIND_MONITOR_SECRET_ONLY"
+          cfg=json.loads((p/"wrangler.active.jsonc").read_text())
+          assert cfg["name"]=="revista-quilmes-r2"
+          assert len(os.environ.get("QC_MONITOR_SECRET",""))>=32 and len(os.environ["QC_MONITOR_SECRET"])<=256
+          assert os.environ.get("CLOUDFLARE_API_TOKEN")
+          url="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/revista-quilmes-r2/settings"
+          req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+          with urllib.request.urlopen(req,timeout=20) as r:d=json.load(r)
+          assert d["success"]
+          b={x["name"]:x for x in d["result"]["bindings"]}
+          assert b["QC_ACTIVAR"].get("text")=="1" and b["QC_MONITOR_ACTIVO"].get("text")=="1"
+          assert b["QC_IMAGENES"].get("bucket_name")=="quilmes-conectado-imagenes"
+          assert b["QC_CUOTA"].get("type")=="durable_object_namespace"
+          print("Worker existente y control de cuota activos; secreto disponible")
+          PY
+          printf '%s' "$QC_MONITOR_SECRET" | npx --yes wrangler@4.169.1 secret put QC_MONITOR_SECRET --config worker-r2/wrangler.active.jsonc
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error,time
+          base="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(path,auth=False,method="GET"):
+              h={"User-Agent":"Mozilla/5.0","Accept":"application/json"}
+              if auth:h["Authorization"]="Bearer "+os.environ["QC_MONITOR_SECRET"]
+              req=urllib.request.Request(base+path,headers=h,method=method,data=b"" if method=="POST" else None)
+              try:
+                  with op.open(req,timeout=15) as r:return r.status,json.load(r)
+              except urllib.error.HTTPError as e:return e.code,{}
+          for i in range(10):
+              try:
+                  health,h=call("/health")
+                  unauthorized,_=call("/monitor/estado")
+                  status,s=call("/monitor/estado",True)
+                  print("Intento",i+1,"salud",health,"sin clave",unauthorized,"con clave",status)
+                  if health==200 and h.get("cargasHabilitadas") is True and h.get("control") is True and h.get("vinculacion") is True and unauthorized==401 and status==200 and s.get("version")==1 and type(s.get("bytes")) is int and s["bytes"]>=0 and s.get("limite")==9000000000:
+                      print("Monitor autenticado; cuota activa; inventario en bytes:",s["bytes"])
+                      break
+              except Exception as e:print("Comprobacion transitoria:",type(e).__name__)
+              time.sleep(6)
+          else:raise SystemExit("Monitor no verificado; sin cambios en el panel")
+          PY
