@@ -1,5 +1,6 @@
 import { evaluarEspacio } from "./cuota.mjs";
 import { reconciliarEstado } from "./operaciones.mjs";
+import { decidirAviso } from "./monitor.mjs";
 import { planLimpieza } from "./limpieza.mjs";
 import { edicionesGit, inventarioObjetos, segundaRevision } from "./revision.mjs";
 export function reservar(estado,bytes){
@@ -71,6 +72,15 @@ export class ControlCarga {
       const next=segundaRevision(previous,plan,now,head);
       await this.store.put("revisionLimpieza",next);
       return {revisado:true,protegidos:next.protegidos,confirmados:next.confirmados.length,candidatos:plan.candidatos.length,soloInforme:true};
+    });
+  }
+  async avisoGitHub(now=Date.now()){
+    await this.estado();
+    return this.serial(async()=>{
+      const s=await this.store.get("cuota"),prev=await this.store.get("avisoGitHub");
+      const r=decidirAviso(s.bytes,prev,now);
+      if(!prev||prev.level!==r.record.level||prev.day!==r.record.day)await this.store.put("avisoGitHub",r.record);
+      return {notify:r.notify,level:r.notify?r.level:0};
     });
   }
   async procesarAvisos(send){

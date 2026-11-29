@@ -1,6 +1,7 @@
 import { ControlCarga } from "./control.mjs";
 import { PresupuestoR2 } from "./operaciones.mjs";
 import { enviarAviso } from "./avisos.mjs";
+import { autorizarMonitor } from "./monitor.mjs";
 import { confirmarEdicion, clienteGit } from "./confirmacion.mjs";
 export class CuotaQC {
   constructor(ctx,env){this.env=env;this.bucket=new PresupuestoR2(ctx.storage,env.QC_IMAGENES);this.control=new ControlCarga(ctx.storage,this.bucket)}
@@ -18,6 +19,7 @@ export class CuotaQC {
         const result=await this.control.serial(()=>confirmarEdicion(input,clienteGit(auth),async key=>Boolean(await this.bucket.head(key))));
         return Response.json(result);
       }
+      if(request.method==="POST"&&path==="/aviso-github")return Response.json(await this.control.avisoGitHub());
       if(request.method==="POST"&&path==="/mantenimiento"){
         const r=await this.control.reconciliar();
         const avisos=this.env.QC_AVISOS_ACTIVOS==="1"?await this.control.procesarAvisos(a=>enviarAviso(this.env,a)):{enviados:0};
@@ -51,6 +53,12 @@ export default {
   if(p==="/health"&&method==="GET")return json({servicio:"quilmes-conectado-r2",vinculacion:Boolean(env.QC_IMAGENES),control:Boolean(env.QC_CUOTA),cargasHabilitadas:env.QC_ACTIVAR==="1"});
   if(env.QC_ACTIVAR!=="1")return json({error:"Integración aún deshabilitada"},503);
   try{
+   if(p==="/monitor/aviso"&&method==="POST"){
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
+    const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+    const r=await stub.fetch("https://interno/aviso-github",{method:"POST"});
+    return json(await r.json(),r.status);
+   }
    if(p.startsWith("/api/")){
     if(request.headers.get("Origin")!==PANEL)return json({error:"Origen no autorizado"},403);
     if(method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":PANEL,"Access-Control-Allow-Methods":"POST, GET, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Vary":"Origin"}});

@@ -1,0 +1,43 @@
+name: Quilmes Conectado - alerta de almacenamiento
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: qc-alerta-almacenamiento
+  cancel-in-progress: false
+jobs:
+  revisar:
+    if: ${{ vars.QC_MONITOR_ACTIVO == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Consultar control privado
+        env:
+          QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request
+          from urllib.error import HTTPError, URLError
+          secret = os.environ.get("QC_MONITOR_SECRET", "")
+          if len(secret) < 32:
+              sys.exit("Monitor sin configurar")
+          req = urllib.request.Request("https://revista-quilmes-admin.carlosalbertorecalde.workers.dev/monitor/aviso", data=b"", headers={"Authorization": "Bearer " + secret}, method="POST")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          try:
+              with urllib.request.build_opener(NoRedirect).open(req, timeout=25) as res:
+                  data = json.load(res)
+          except (HTTPError, URLError, ValueError, TimeoutError):
+              sys.exit("No se pudo verificar el monitor")
+          if data.get("notify") is True and data.get("level") in (7, 8, 9):
+              print("::error::Se alcanzó un umbral preventivo de almacenamiento. Revisá el panel de administración de Quilmes Conectado.")
+              sys.exit(1)
+          if data != {"notify": False, "level": 0}:
+              sys.exit("Respuesta del monitor inválida")
+          print("Sin nuevo aviso de almacenamiento.")
+          PY
