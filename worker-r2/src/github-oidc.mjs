@@ -9,7 +9,7 @@ function decode(s){
  return Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(s.length/4)*4,"=")),x=>x.charCodeAt(0));
 }
 function parse(s){return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(decode(s)))}
-export async function autorizarGithub(request,fetcher=fetch,now=Date.now(),diagnostic=()=>{}){
+export async function autorizarGithub(request,fetcher=(url,init)=>globalThis.fetch(url,init),now=Date.now(),diagnostic=()=>{}){
  let stage='claims';
  try{
   const auth=request.headers.get("Authorization")||"";

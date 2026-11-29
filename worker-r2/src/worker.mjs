@@ -75,7 +75,7 @@ export default {
   try{
    if(p==="/monitor/github"&&method==="POST"){
     let stage="claims";
-    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarGithub(request,fetch,Date.now(),s=>{stage=s}))return json({error:"No autorizado",...(stage==="claims"?{}:{diagnostico:stage})},401);
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarGithub(request,(url,init)=>globalThis.fetch(url,init),Date.now(),s=>{stage=s}))return json({error:"No autorizado",...(stage==="claims"?{}:{diagnostico:stage})},401);
     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
     const r=await stub.fetch("https://interno/aviso-github",{method:"POST"});
     return json(await r.json(),r.status);
