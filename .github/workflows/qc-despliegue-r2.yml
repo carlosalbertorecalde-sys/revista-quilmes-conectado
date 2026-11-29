@@ -1,0 +1,92 @@
+name: QC despliegue inicial R2 independiente
+on:
+  push:
+    branches: [feature/r2-activacion-segura]
+    paths: [worker-r2/DEPLOY-REQUEST]
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2/tests/*.test.mjs
+      - run: node --check worker-r2/src/worker.mjs
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/revista-browser.cjs
+  desplegar:
+    needs: verificar
+    if: github.ref == 'refs/heads/feature/r2-activacion-segura'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar alcance y desplegar solo el Worker nuevo deshabilitado
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request, urllib.error
+          if pathlib.Path("worker-r2/DEPLOY-REQUEST").read_text().strip() != "CREATE_DISABLED_R2_WORKER":
+              raise SystemExit("No hay orden explicita de despliegue inicial")
+          cfg=json.loads(pathlib.Path("worker-r2/wrangler.release.jsonc").read_text())
+          assert cfg["name"]=="revista-quilmes-r2"
+          assert cfg["main"]=="src/worker.mjs"
+          assert cfg["vars"]=={"QC_ACTIVAR":"0","QC_MONITOR_ACTIVO":"0","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}
+          assert cfg["r2_buckets"]==[{"binding":"QC_IMAGENES","bucket_name":"quilmes-conectado-imagenes"}]
+          assert cfg["durable_objects"]=={"bindings":[{"name":"QC_CUOTA","class_name":"CuotaQC"}]}
+          assert cfg["migrations"]==[{"tag":"v1","new_sqlite_classes":["CuotaQC"]}]
+          assert cfg["triggers"]=={"crons":[]}
+          assert cfg["preview_urls"] is False and cfg["workers_dev"] is True
+          assert not cfg.get("routes") and not cfg.get("route")
+          assert "const QC_R2=false," in pathlib.Path("admin.html").read_text()
+          token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+          if not token: raise SystemExit("Falta autorización temporal de Cloudflare")
+          base="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          req=urllib.request.Request(base+"/workers/scripts",headers={"Authorization":"Bearer "+token})
+          try:
+              with urllib.request.urlopen(req,timeout=20) as r: data=json.load(r)
+          except Exception: raise SystemExit("No se pudo verificar la cuenta o permisos; no se desplegara")
+          if not data.get("success") or not isinstance(data.get("result"),list):
+              raise SystemExit("Inventario de Workers no verificable")
+          if any(x.get("id")=="revista-quilmes-r2" for x in data["result"]):
+              raise SystemExit("El Worker destino ya existe; no sobrescribir")
+          print("Destino nuevo y configuracion segura verificados")
+          PY
+          npx --yes wrangler@4.169.1 deploy --config worker-r2/wrangler.release.jsonc
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          printf '%s' "$secret" | npx --yes wrangler@4.169.1 secret put QC_PREVIEW_SECRET --config worker-r2/wrangler.release.jsonc
+          unset secret
+          python3 - <<'PY'
+          import json, os, urllib.request
+          url="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/scripts/revista-quilmes-r2/settings"
+          req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"]})
+          with urllib.request.urlopen(req,timeout=20) as r: data=json.load(r)
+          if not data.get("success"): raise SystemExit("No se pudo verificar la configuracion")
+          bindings={x["name"]:x for x in data["result"]["bindings"]}
+          for key in ("QC_ACTIVAR","QC_MONITOR_ACTIVO","QC_AVISOS_ACTIVOS","QC_REVISION_ACTIVA"):
+              assert bindings[key].get("text")=="0"
+          assert bindings["QC_IMAGENES"].get("bucket_name")=="quilmes-conectado-imagenes"
+          assert bindings["QC_CUOTA"].get("type")=="durable_object_namespace"
+          assert bindings["QC_PREVIEW_SECRET"].get("type")=="secret_text"
+          print("Worker R2 independiente desplegado y verificado; cargas aun deshabilitadas")
+          PY
