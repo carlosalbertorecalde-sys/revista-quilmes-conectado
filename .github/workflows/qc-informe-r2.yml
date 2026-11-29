@@ -44,8 +44,21 @@ jobs:
           state=call(base+"/monitor/mantenimiento",auth,"POST",b"")
           head=git("git/ref/heads/main")["object"]["sha"]
           manifests=[json.loads(base64.b64decode(git("contents/"+p+"?ref="+head)["content"])) for p in ("anuncios.json","borrador.json")]
+          import time
+          pages="https://revista-quilmes-conectado.pages.dev/"
+          def live():
+              stamp=str(time.time_ns())
+              return [call(pages+p+"?qc_revision="+stamp,{"Cache-Control":"no-cache"}) for p in ("anuncios.json","borrador.json")]
+          deployed=live()
+          if deployed!=manifests:
+              print("Edición publicada en Pages todavía no coincide con GitHub; revisión de imágenes omitida por seguridad.")
+              sys.exit(0)
+          print("Ambas ediciones de GitHub coinciden con las de Cloudflare Pages.")
           snapshot=json.dumps({"head":head,"manifests":manifests},separators=(",",":")).encode()
           if len(snapshot)>2000000 or git("git/ref/heads/main")["object"]["sha"]!=head:sys.exit("Edición cambió o instantánea demasiado grande; se omitió revisión")
+          if live()!=manifests or git("git/ref/heads/main")["object"]["sha"]!=head:
+              print("Edición cambió durante la comprobación; revisión omitida por seguridad.")
+              sys.exit(0)
           report=call(base+"/monitor/informe",{**auth,"Content-Type":"application/json"},"POST",snapshot)
           status=call(base+"/monitor/mantenimiento",auth)
           revision=status.get("revision") or {}
