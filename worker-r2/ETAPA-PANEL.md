@@ -1,0 +1,2 @@
+# Integración experimental
+El panel conserva el modo GitHub (QC_R2=false). Las dos rutas de carga están preparadas para usar R2 sin cambiar el diseño ni las funciones de publicación programada. La vista previa requiere la API de firmas temporales, todavía pendiente. No activar la bandera hasta completar las rutas del Worker, pruebas de navegador y controles de facturación. Los cambios solo están en la rama de prueba.
