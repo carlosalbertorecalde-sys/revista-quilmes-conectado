@@ -15,7 +15,8 @@ export class CuotaQC {
       if(request.method==="POST"&&path==="/mantenimiento"){
         const r=await this.control.reconciliar();
         const avisos=this.env.QC_AVISOS_ACTIVOS==="1"?await this.control.procesarAvisos(a=>enviarAviso(this.env,a)):{enviados:0};
-        return Response.json({...r,...avisos});
+        const limpieza=this.env.QC_REVISION_ACTIVA==='1'?await this.control.revisarLimpieza():{soloInforme:true,deshabilitada:true};
+        return Response.json({...r,...avisos,limpieza});
       }
       if(request.method==="GET"&&path.startsWith("/objeto/")){
         const key=path.slice("/objeto/".length);

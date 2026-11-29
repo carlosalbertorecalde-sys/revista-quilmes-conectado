@@ -1,5 +1,7 @@
 import { evaluarEspacio } from "./cuota.mjs";
 import { reconciliarEstado } from "./operaciones.mjs";
+import { planLimpieza } from "./limpieza.mjs";
+import { edicionesGit, inventarioObjetos, segundaRevision } from "./revision.mjs";
 export function reservar(estado,bytes){
   if(!estado||estado.version!==1||!Array.isArray(estado.avisos))throw Error("Inventario no disponible");
   if(!Number.isSafeInteger(bytes)||bytes<=0)throw Error("Tamaño inválido");
@@ -57,6 +59,18 @@ export class ControlCarga {
       await this.store.put("cuota",next);
       await this.store.put("ultimaRevision",day);
       return {revisado:true,bytes};
+    });
+  }
+  async revisarLimpieza(now=Date.now()){
+    return this.serial(async()=>{
+      const previous=await this.store.get("revisionLimpieza");
+      if(previous&&now-previous.at<86400000)return {revisado:false,confirmados:previous.confirmados.length,soloInforme:true};
+      const {head,manifests}=await edicionesGit();
+      const objects=await inventarioObjetos(this.bucket);
+      const plan=planLimpieza(manifests,objects,now);
+      const next=segundaRevision(previous,plan,now,head);
+      await this.store.put("revisionLimpieza",next);
+      return {revisado:true,protegidos:next.protegidos,confirmados:next.confirmados.length,candidatos:plan.candidatos.length,soloInforme:true};
     });
   }
   async procesarAvisos(send){
