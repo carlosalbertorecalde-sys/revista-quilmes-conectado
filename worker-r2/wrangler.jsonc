@@ -36,6 +36,12 @@
       "QC_MONITOR_ACTIVO": "0",
       "QC_AVISOS_ACTIVOS": "0",
       "QC_REVISION_ACTIVA": "0"
-    }
+    },
+    "r2_buckets": [
+      {
+        "binding": "QC_IMAGENES",
+        "bucket_name": "quilmes-conectado-pruebas"
+      }
+    ]
   }
 }
