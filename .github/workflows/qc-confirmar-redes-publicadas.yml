@@ -1,0 +1,48 @@
+name: Confirmar contenido definitivo de redes en Cloudflare
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-confirmar-redes-publicadas.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verificar produccion y contenido exacto sin modificaciones
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,hashlib,time
+          sha="23e875f485292061f41dc83d0aac358a1114de7c"
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          def get(url,token=None):
+              h={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache","Pragma":"no-cache"}
+              if token:h["Authorization"]="Bearer "+token
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=h),timeout=20) as r:return r.status,r.read()
+              except urllib.error.HTTPError as e:return e.code,b""
+          status,raw=get(base,os.environ["CF_PAGES"])
+          assert status==200
+          p=json.loads(raw)["result"]
+          d=p["canonical_deployment"]
+          actual=d["deployment_trigger"]["metadata"]["commit_hash"]
+          print("Produccion",actual,d["latest_stage"]["status"],flush=True)
+          assert actual==sha and d["latest_stage"]["status"]=="success"
+          cfg=p["deployment_configs"]["production"]
+          assert cfg["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="0" and cfg["env_vars"]["QC_ADVERTISERS_ADMIN_READONLY"]["value"]=="1"
+          host="https://revista-quilmes-conectado.pages.dev"
+          source="https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/"+sha+"/"
+          for path,src in [("/anunciantes","anunciantes.html"),("/ad-contacts.js","ad-contacts.js"),("/admin","admin.html"),("/","index.html")]:
+              s,b=get(host+path+"?qc_verify="+sha[:12])
+              t,c=get(source+src)
+              print(path,"HTTP",s,"fuente",t,"coincide",b==c,"bytes",len(b),len(c),"campos",[x.decode() for x in [b"socialFacebook",b"socialWhatsApp",b"socialInstagram",b"qc-contact-layer"] if x in b],flush=True)
+              assert s==200 and t==200 and b==c
+          for path,expected in [("/api/anunciantes?config=1",503),("/api/anunciantes",401)]:
+              s,_=get(host+path)
+              print(path,s,flush=True)
+              assert s==expected
+          print("CONFIRMADO: contenido exacto de los cuatro archivos publicados, redes y proteccion activa; portal comercial cerrado.",flush=True)
+          PY
