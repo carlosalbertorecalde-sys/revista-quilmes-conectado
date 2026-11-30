@@ -15,7 +15,7 @@ export default {async fetch(request,env){
    if(u.endsWith('/user'))return Response.json({id:o.headers.Authorization==='Bearer github_pat_test_token_only'?351245470:99});
    return Response.json({permissions:{admin:true}});
  });
- if(url.pathname==='/qa'){return prueba(request,{...env,QC_ADVERTISERS_ENABLED:'0',QC_ADVERTISERS_HOST:url.hostname,QC_PORTAL_QA_ENABLED:'1'},async(u,o)=>Response.json({success:o.body.get('response')==='valid',hostname:url.hostname,action:'qc_advertiser'}))}
+ if(url.pathname==='/qa'){return prueba(request,{...env,QC_ADVERTISERS_ENABLED:'0',QC_ADVERTISERS_HOST:url.hostname,QC_PORTAL_QA_ENABLED:'1',QC_PORTAL_QA_UNTIL:new Date(Date.now()+60000).toISOString()},async(u,o)=>Response.json({success:o.body.get('response')==='valid',hostname:url.hostname,action:'qc_advertiser'}))}
  if(url.pathname==='/health')return env.PUBLIC.fetch('https://internal/health');
  if(url.pathname==='/public-portal')return env.PUBLIC.fetch('https://internal/portal/put',{method:'POST',body:'{}'});
  if(url.pathname==='/monitor')return env.PUBLIC.fetch('https://internal/monitor/estado',{headers:{Authorization:'Bearer test-monitor-secret-32-characters-long'}});
