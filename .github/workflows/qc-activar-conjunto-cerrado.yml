@@ -1,0 +1,24 @@
+name: Activar controlador conjunto con portal cerrado
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-activar-conjunto-cerrado.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  activate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Activar version exacta y comprobar con retorno preventivo
+        env:
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
+        run: python3 worker-r2-candidate/activar-cerrado.py
