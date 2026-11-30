@@ -36,7 +36,7 @@ jobs:
                   d=json.loads(raw)["result"]
                   assert d["canonical_deployment"]["deployment_trigger"]["metadata"]["commit_hash"]=="c2fb730d9e3339b21802e26b748f3a6ac46c926f"
                   assert not (d["deployment_configs"]["preview"].get("r2_buckets") or {})
-                  code,raw=get(base+"/qc-portal-prueba.html")
+                  code,raw=get(base+"/qc-portal-prueba")
                   config,c=get(base+"/api/anunciantes-prueba?config=1")
                   closed,_=get(base+"/api/anunciantes?config=1")
                   print("Intento",i+1,"pagina",code,"captcha",config,"portal comercial",closed,flush=True)
