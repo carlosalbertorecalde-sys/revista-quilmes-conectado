@@ -1,0 +1,36 @@
+name: Instalar acceso administrativo solo lectura
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-instalar-admin-lectura.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  instalar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2-candidate/tests/*.test.mjs tests/anunciantes.test.mjs tests/puente-portal.test.mjs tests/cuota-compartida.test.mjs tests/antiabuso.test.mjs tests/runtime/acceso-portal.test.mjs
+      - name: Subir version exacta, comprobar bindings y activar con retorno
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+          WRANGLER_SEND_METRICS: 'false'
+          CI: 'true'
+        run: |
+          set -euo pipefail
+          python3 worker-r2-candidate/instalar-admin-lectura.py before
+          npx --yes wrangler@4.169.1 versions upload --config worker-r2-candidate/wrangler.admin-lectura.jsonc --strict --message "QC admin solo lectura; portal comercial cerrado"
+          python3 worker-r2-candidate/instalar-admin-lectura.py after

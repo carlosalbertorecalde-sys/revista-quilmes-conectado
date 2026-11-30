@@ -1,0 +1,54 @@
+{
+  "name": "revista-quilmes-r2",
+  "main": "src/entrypoint.mjs",
+  "compatibility_date": "2026-11-23",
+  "keep_vars": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "QC_ACTIVAR": "1",
+    "QC_MONITOR_ACTIVO": "1",
+    "QC_AVISOS_ACTIVOS": "0",
+    "QC_REVISION_ACTIVA": "0",
+    "QC_LIMPIEZA_AUTOMATICA": "1",
+    "QC_CUOTA_CONJUNTA_READY": "1",
+    "QC_PORTAL_INTERNO": "0",
+    "QC_PORTAL_QA": "0",
+    "QC_PORTAL_ADMIN_READONLY": "1"
+  },
+  "r2_buckets": [
+    {
+      "binding": "QC_IMAGENES",
+      "bucket_name": "quilmes-conectado-imagenes"
+    },
+    {
+      "binding": "QC_ADVERTISERS",
+      "bucket_name": "quilmes-conectado-anunciantes-privado"
+    },
+    {
+      "binding": "QC_R2_PRUEBAS",
+      "bucket_name": "quilmes-conectado-pruebas"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QC_CUOTA",
+        "class_name": "CuotaQC"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CuotaQC"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/15 * * * *"
+    ]
+  }
+}
