@@ -1,0 +1,69 @@
+name: Preparar deposito privado anunciantes
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-deposito-anunciantes.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-deposito-anunciantes
+  cancel-in-progress: false
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Crear solamente deposito privado y verificar regla de 60 dias
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+          if not token: raise SystemExit("Credencial de despliegue no disponible")
+          root="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/r2/buckets"
+          name="quilmes-conectado-anunciantes-privado"
+          path="/"+name
+          rule={"id":"qc-adjuntos-60-dias","enabled":True,"conditions":{"prefix":"solicitudes/v2/adjuntos/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":5184000}}}
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(method,route="",payload=None,allow_missing=False):
+              req=urllib.request.Request(root+route,method=method,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},data=json.dumps(payload).encode() if payload is not None else None)
+              try:
+                  with op.open(req,timeout=25) as r: data=json.load(r)
+              except urllib.error.HTTPError as e:
+                  if allow_missing and e.code==404:return None
+                  raise SystemExit("Operacion "+method+" rechazada: HTTP "+str(e.code))
+              if not data.get("success"):raise SystemExit("Cloudflare no confirmo operacion "+method)
+              return data.get("result")
+          bucket=call("GET",path,allow_missing=True)
+          created=bucket is None
+          if created:
+              call("POST",payload={"name":name,"storageClass":"Standard"})
+              bucket=call("GET",path)
+              print("Deposito independiente creado.")
+          else:
+              print("Deposito existente: solo lectura, no se alterara su configuracion.")
+          if bucket.get("name")!=name or bucket.get("storage_class")!="Standard":raise SystemExit("Nombre o clase de almacenamiento no confirmados")
+          def private():
+              managed=call("GET",path+"/domains/managed")
+              custom=call("GET",path+"/domains/custom")
+              if managed.get("enabled") is not False or custom.get("domains")!=[]:raise SystemExit("Privacidad del deposito no confirmada")
+          private()
+          rules=call("GET",path+"/lifecycle").get("rules",[])
+          if not isinstance(rules,list):raise SystemExit("Reglas no verificables")
+          if created:
+              if any(x.get("deleteObjectsTransition") for x in rules):raise SystemExit("Regla de borrado previa inesperada: sin modificaciones")
+              if any(x.get("id")==rule["id"] for x in rules):raise SystemExit("Identificador de regla en uso")
+              call("PUT",path+"/lifecycle",{"rules":rules+[rule]})
+          actual=call("GET",path+"/lifecycle").get("rules",[])
+          deletion=[x for x in actual if x.get("enabled") and x.get("deleteObjectsTransition")]
+          if deletion!=[rule]:raise SystemExit("No se confirma una unica regla de vencimiento exacta; no habilitar portal")
+          private()
+          print("CONFIRMADO: R2 Standard privado, sin r2.dev ni dominios personalizados.")
+          print("CONFIRMADO: vencimiento exclusivo solicitudes/v2/adjuntos/ a 5184000 segundos (60 dias).")
+          print("No se han vinculado Pages, habilitado portal, cargado objetos ni tocado el deposito de revista.")
+          PY
