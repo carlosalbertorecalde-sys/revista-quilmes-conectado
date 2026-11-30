@@ -11,6 +11,7 @@ export default {async fetch(request,env){
  const path=new URL(request.url).pathname;
  // Exclusivo del proceso local de CI; no forma parte del Worker candidato.
  if(path==='/fixture-run'&&request.method==='POST')return env.QC_CUOTA.get(env.QC_CUOTA.idFromName('principal')).fetch('https://interno/mantenimiento/respaldo-comercial',{method:'POST'});
+ if(path==='/fixture-export'&&request.method==='GET')return env.QC_CUOTA.get(env.QC_CUOTA.idFromName('principal')).fetch('https://interno/mantenimiento/respaldo-exportar');
  return production.fetch(request,env);
 }};
 `,resolveDir:process.cwd(),sourcefile:'respaldo-fixture.mjs'},bundle:true,write:false,format:'esm',platform:'neutral'});
@@ -21,7 +22,7 @@ const mf=new Miniflare({host:'127.0.0.1',port:0,workers:[{config:{name:'respaldo
  exports:{CuotaQC:{type:'durable-object',storage:'sqlite'}},
  env:{QC_CUOTA:{type:'durable-object',worker:'respaldo-local',exportName:'CuotaQC'},
  QC_IMAGENES:{type:'r2',name:'local-imagenes'},QC_ADVERTISERS:{type:'r2',name:'local-anunciantes'},QC_R2_PRUEBAS:{type:'r2',name:'local-recuperacion'},
- ...textBindings({QC_ACTIVAR:'1',QC_CUOTA_CONJUNTA_READY:'1',QC_PORTAL_INTERNO:'0',QC_PORTAL_ADMIN_READONLY:'1',QC_RESPALDO_COMERCIAL:'1',QC_RESPALDO_POLITICA_READY:'1',QC_RESPALDO_KEY:secret,QC_MONITOR_ACTIVO:'1',QC_MONITOR_SECRET:'test-monitor-secret-32-characters-long'})}}}]});
+ ...textBindings({QC_ACTIVAR:'1',QC_CUOTA_CONJUNTA_READY:'1',QC_PORTAL_INTERNO:'0',QC_PORTAL_ADMIN_READONLY:'1',QC_RESPALDO_COMERCIAL:'1',QC_RESPALDO_POLITICA_READY:'1',QC_RESPALDO_EXPORT_READY:'1',QC_RESPALDO_KEY:secret,QC_MONITOR_ACTIVO:'1',QC_MONITOR_SECRET:'test-monitor-secret-32-characters-long'})}}}]});
 try{
  const source=await mf.getR2Bucket('QC_ADVERTISERS','respaldo-local'),target=await mf.getR2Bucket('QC_R2_PRUEBAS','respaldo-local'),images=await mf.getR2Bucket('QC_IMAGENES','respaldo-local');
  const ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'];
@@ -48,6 +49,10 @@ try{
  const after=await monitor();assert.equal(after.limite,9000000000);assert.ok(after.bytes>=before.bytes+new TextEncoder().encode(cipher).length);
  const again=await dispatch('/fixture-run',{method:'POST'});assert.deepEqual(await again.json(),{realizado:false,estado:'confirmado'});
  assert.equal((await source.list({prefix:'respaldos/v1/registros/'})).objects.length,1);
+ const exported=await dispatch('/fixture-export');assert.equal(exported.status,200);assert.equal(await exported.text(),cipher);assert.ok(exported.headers.get('content-disposition').startsWith('attachment; filename="QC_RESPALDO_'));
+ assert.equal((await dispatch('/api/respaldo-exportar')).status,403);
+ assert.equal((await dispatch('/api/respaldo-exportar',{headers:{Origin:'https://revista-quilmes-conectado.pages.dev'}})).status,401);
+ assert.equal((await dispatch('/mantenimiento/respaldo-exportar')).status,404);
  const restored=await ensayarRecuperacion(cipher,new Uint8Array(32).fill(9));assert.equal(restored.count,2);
  // Recuperación solo en un R2 local separado; nunca se incluye este código en producción.
  for(const [key,obj] of restored.registros){

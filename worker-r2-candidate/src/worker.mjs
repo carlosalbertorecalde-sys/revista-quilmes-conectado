@@ -1,4 +1,4 @@
-import {RespaldoComercial,claveRespaldo,estadoRespaldo} from "./respaldo-comercial.mjs";
+import {RespaldoComercial,claveRespaldo,estadoRespaldo,exportarUltimaCopia} from "./respaldo-comercial.mjs";
 import {reservarIntento} from "../../portal-control/antiabuso.mjs";
 import { leerEdicionesSeguras } from "./limpieza-automatica.mjs";
 import { diagnosticoLectura } from "./diagnostico-lectura.mjs";
@@ -48,6 +48,10 @@ export class CuotaQC {
         }
         const url=new URL(request.url);url.pathname=path.slice(7);
         return this.portal(new Request(url,request));
+      }
+      if(request.method==="GET"&&path==="/mantenimiento/respaldo-exportar"){
+        const copy=await exportarUltimaCopia({store:this.store,env:this.env,control:this.control,usarOperacion:c=>this.bucket.usar(c)});
+        return new Response(copy.body,{headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="QC_RESPALDO_'+copy.dia+'.json"',"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
       }
       if(request.method==="GET"&&path==="/mantenimiento/respaldo-estado"){
         return Response.json(await estadoRespaldo(this.store,this.env));
@@ -186,6 +190,15 @@ export default {
     if(request.headers.get("Origin")!==PANEL)return json({error:"Origen no autorizado"},403);
     if(method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":PANEL,"Access-Control-Allow-Methods":"POST, GET, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Vary":"Origin"}});
     if(!await propietario(request))return json({error:"No autorizado"},401,true);
+    if(p==="/api/respaldo-exportar"&&method==="GET"){
+     if(env.QC_RESPALDO_EXPORT_READY!=="1"||env.QC_RESPALDO_COMERCIAL!=="1"||env.QC_RESPALDO_POLITICA_READY!=="1")return json({error:"Exportación deshabilitada"},503,true);
+     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+     const r=await stub.fetch("https://interno/mantenimiento/respaldo-exportar");
+     if(!r.ok)return json({error:"Copia no disponible"},503,true);
+     const disposition=r.headers.get("Content-Disposition")||"";
+     if(!/^attachment; filename="QC_RESPALDO_\d{4}-\d{2}-\d{2}\.json"$/.test(disposition))return json({error:"Copia no confirmada"},503,true);
+     return new Response(r.body,{headers:{...headers,"Content-Type":"application/octet-stream","Content-Disposition":disposition,"Access-Control-Allow-Origin":PANEL,"Access-Control-Expose-Headers":"Content-Disposition","Vary":"Origin"}});
+    }
     if(p==="/api/carga"&&method==="POST"){
      if(request.headers.get("Content-Type")!=="image/webp")return json({error:"Formato no admitido"},415,true);
      const body=await cuerpoLimitado(request,5000000);

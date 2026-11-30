@@ -1,4 +1,4 @@
-import {crearCopia} from '../../portal-control/respaldo-registros.mjs';
+import {crearCopia,verificarCopia} from '../../portal-control/respaldo-registros.mjs';
 const size=x=>new TextEncoder().encode(x).length;
 const marker='respaldoComercialV1';
 export function claveRespaldo(raw){
@@ -25,7 +25,8 @@ export class RespaldoComercial{
    throw Error('Respaldo anterior no confirmado');
   }
   await this.control.estado();
-  await this.store.put(marker,{dia,estado:'pendiente'});
+  const ultimaConfirmada=prev?.estado==='confirmado'?{dia:prev.dia,path:prev.path}:prev?.ultimaConfirmada;
+  await this.store.put(marker,{dia,estado:'pendiente',...(ultimaConfirmada?{ultimaConfirmada}:{})});
   try{
    const r=await crearCopia({
     clave:this.clave,ahora,
@@ -48,10 +49,10 @@ export class RespaldoComercial{
       return true;
     }
    });
-   await this.store.put(marker,{dia,estado:'confirmado',path:r.path,count:r.count});
+   await this.store.put(marker,{dia,estado:'confirmado',path:r.path,count:r.count,ultimaConfirmada:{dia,path:r.path}});
    return {realizado:true,estado:'confirmado',count:r.count};
   }catch(e){
-   await this.store.put(marker,{dia,estado:e?.status===507?'cuota':'no-confirmado'});
+   await this.store.put(marker,{dia,estado:e?.status===507?'cuota':'no-confirmado',...(ultimaConfirmada?{ultimaConfirmada}:{})});
    throw Error(e?.status===507?'Respaldo bloqueado por cuota':'Respaldo no confirmado');
   }
  }
@@ -67,4 +68,22 @@ export async function estadoRespaldo(store,env,ahora=new Date()){
  if(!Number.isInteger(age)||age<0)return {estado:'no-verificable'};
  if(prev.estado!=='confirmado')return {estado:prev.estado,dia:prev.dia};
  return {estado:age===0?'confirmado':age===1?'copia-anterior':'atrasado',dia:prev.dia};
+}
+
+export async function exportarUltimaCopia({store,env,control,usarOperacion}){
+ if(env.QC_RESPALDO_COMERCIAL!=='1'||env.QC_RESPALDO_POLITICA_READY!=='1'||env.QC_RESPALDO_EXPORT_READY!=='1'||env.QC_CUOTA_CONJUNTA_READY!=='1'||!env.QC_ADVERTISERS)throw Error('Exportación deshabilitada');
+ const clave=claveRespaldo(env.QC_RESPALDO_KEY);
+ return control.serial(async()=>{
+  const s=await store.get(marker);
+  const p=s?.estado==='confirmado'?{dia:s.dia,path:s.path}:s?.ultimaConfirmada;
+  if(!p||typeof p.dia!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(p.dia)||typeof p.path!=='string'||!/^respaldos\/v1\/registros\/\d{4}-\d{2}-\d{2}\/[a-f0-9-]{36}\.json$/.test(p.path)||p.path.split('/')[3]!==p.dia)throw Error('Copia no confirmada');
+  await usarOperacion('B');
+  const obj=await env.QC_ADVERTISERS.get(p.path);
+  if(!obj||!Number.isSafeInteger(obj.size)||obj.size>4_000_256)throw Error('Copia no disponible');
+  const body=await obj.text();
+  if(size(body)!==obj.size)throw Error('Copia incompleta');
+  const verified=await verificarCopia(body,clave);
+  if(verified.created.slice(0,10)!==p.dia)throw Error('Fecha no coincide');
+  return {body,dia:p.dia};
+ });
 }
