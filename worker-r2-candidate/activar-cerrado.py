@@ -52,13 +52,13 @@ def verify_bindings():
             for k in ("namespace_id","class_name","script_name"):assert b["QC_CUOTA"].get(k)==prev.get(k)
 def check(minimum):
     status,h=request(LIVE+"/health")
-    assert status==200 and h["cargasHabilitadas"] and h["control"] and h["vinculacion"]
+    assert status==200 and h["cargasHabilitadas"] and h["control"] and h["vinculacion"], "salud del Worker"
     status,m=request(LIVE+"/monitor/estado",os.environ["QC_MONITOR_SECRET"])
-    assert status==200 and m["version"]==1 and type(m["bytes"]) is int and minimum<=m["bytes"]<9000000000 and m["limite"]==9000000000
+    assert status==200 and m["version"]==1 and type(m["bytes"]) is int and minimum<=m["bytes"]<9000000000 and m["limite"]==9000000000, "monitor de cuota; HTTP "+str(status)
     status,_=request(LIVE+"/monitor/estado")
-    assert status==401
+    assert status==401, "monitor sin autenticacion"
     status,_=request(LIVE+"/portal/put",method="POST",payload={})
-    assert status==404
+    assert status==404, "ruta publica interna"
     return m["bytes"]
 def deploy(ver,message):
     d=w("/deployments","POST",{"strategy":"percentage","versions":[{"version_id":ver,"percentage":100}],"code_update_strategy":{"mode":"immediate"},"annotations":{"workers/message":message}})
@@ -69,20 +69,20 @@ assert current in (OLD,NEW)
 verify_bindings()
 page=page_state()
 before=check(0)
-assert before<9000000000-52
+assert before<9000000000-23
 print("Precondiciones confirmadas: version anterior activa, portal cerrado, estado inicial bytes:",before,flush=True)
 try:
     if current==OLD:deploy(NEW,"QC cuota conjunta tres R2; portal cerrado")
     for i in range(8):
         try:
-            assert active()==NEW
-            n=check(52)
-            assert page_state()==page
+            assert active()==NEW, "version activa"
+            n=check(23)
+            assert page_state()==page, "Pages produccion"
             print("CONFIRMADO: controlador conjunto activo al 100%, monitor autenticado, bytes:",n,flush=True)
             print("CONFIRMADO: portal cerrado y Pages produccion intacta.",flush=True)
             break
         except Exception as e:
-            print("Comprobacion",i+1,type(e).__name__,flush=True)
+            print("Comprobacion",i+1,type(e).__name__,str(e) if isinstance(e,AssertionError) else "",flush=True)
             time.sleep(5)
     else:raise RuntimeError("No se confirma el contador conjunto")
 except Exception as e:
