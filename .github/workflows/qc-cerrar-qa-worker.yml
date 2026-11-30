@@ -1,0 +1,79 @@
+name: Cerrar servicio QA interno y conservar cuota conjunta
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-cerrar-qa-worker.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  cerrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Retornar a controlador conjunto sin servicio QA
+        env:
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,time
+          BASE="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          W=BASE+"/workers/scripts/revista-quilmes-r2"
+          P=BASE+"/pages/projects/revista-quilmes-conectado"
+          L="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          QA="1502ba10-655b-464d-96ab-f4392eff2c40"
+          CLOSED="27af4cdc-9c05-480f-99f7-b267127f70e9"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def req(url,token=None,body=None):
+              h={"User-Agent":"Mozilla/5.0","Accept":"application/json","Cache-Control":"no-cache"}
+              if token:h["Authorization"]="Bearer "+token
+              if body is not None:h["Content-Type"]="application/json"
+              with op.open(urllib.request.Request(url,headers=h,data=json.dumps(body).encode() if body is not None else None),timeout=20) as r:return json.load(r)
+          def api(url,token,body=None):
+              d=req(url,token,body)
+              assert d["success"]
+              return d["result"]
+          def w(p,body=None):return api(W+p,os.environ["CF_WORKER"],body)
+          def active():
+              d=w("/deployments");ds=d["deployments"] if isinstance(d,dict) else d
+              v=sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]
+              assert len(v)==1 and v[0]["percentage"]==100
+              return v[0]["version_id"]
+          def pages():
+              p=api(P,os.environ["CF_PAGES"])
+              prev=p["deployment_configs"]["preview"]
+              assert prev["env_vars"]["QC_PORTAL_QA_ENABLED"]["value"]=="0"
+              assert prev["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="0"
+              assert not prev.get("r2_buckets")
+              return p["canonical_deployment"]["id"]
+          def state():
+              h=req(L+"/health")
+              assert h["control"] and h["vinculacion"] and h["cargasHabilitadas"]
+              m=req(L+"/monitor/estado",os.environ["MONITOR"])
+              assert m["version"]==1 and m["limite"]==9000000000 and m["bytes"]>=23
+              return m["bytes"]
+          current=active()
+          assert current in (QA,CLOSED)
+          canonical=pages()
+          b={x["name"]:x for x in w("/versions/"+CLOSED)["resources"]["bindings"]}
+          for k,v in {"QC_CUOTA_CONJUNTA_READY":"1","QC_PORTAL_INTERNO":"0","QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_LIMPIEZA_AUTOMATICA":"1"}.items():assert b[k]["text"]==v
+          assert "QC_PORTAL_QA" not in b
+          for k,v in {"QC_IMAGENES":"quilmes-conectado-imagenes","QC_ADVERTISERS":"quilmes-conectado-anunciantes-privado","QC_R2_PRUEBAS":"quilmes-conectado-pruebas"}.items():assert b[k]["bucket_name"]==v
+          for k in ("QC_MONITOR_SECRET","QC_PREVIEW_SECRET"):assert b[k]["type"]=="secret_text"
+          before=state()
+          if current==QA:w("/deployments",{"strategy":"percentage","versions":[{"version_id":CLOSED,"percentage":100}],"code_update_strategy":{"mode":"immediate"},"annotations":{"workers/message":"QC cerrar QA tras prueba humana exitosa"}})
+          for i in range(8):
+              try:
+                  assert active()==CLOSED and pages()==canonical
+                  after=state()
+                  print("CONFIRMADO: QA interna cerrada, cuota conjunta operativa, Pages intacta; bytes antes y despues:",before,after,flush=True)
+                  break
+              except Exception:time.sleep(3)
+          else:raise SystemExit("Cierre no confirmado; no reactivar pruebas automaticamente")
+          PY
