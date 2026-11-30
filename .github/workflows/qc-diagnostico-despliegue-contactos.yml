@@ -1,0 +1,37 @@
+name: Diagnosticar despliegue de redes comerciales
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-diagnostico-despliegue-contactos.yml']
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Consultar estado y errores de Pages sin modificar nada
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,re
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          def get(path):
+              req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+os.environ["CF_PAGES"],"User-Agent":"Mozilla/5.0"})
+              try:
+                  with urllib.request.urlopen(req,timeout=15) as r:return json.load(r)["result"]
+              except urllib.error.HTTPError as e:print("HTTP",e.code,path);return None
+          p=get("")
+          for k in ["canonical_deployment","latest_deployment"]:
+              d=p.get(k) or {}
+              print(k,d.get("id"),d.get("deployment_trigger",{}).get("metadata",{}).get("commit_hash"),d.get("latest_stage"))
+          d=get("/deployments/72b88ec4-20fc-43e3-8f0a-9bdb4e8315e5")
+          if d:print("deployment",d.get("latest_stage"),d.get("stages"))
+          l=get("/deployments/72b88ec4-20fc-43e3-8f0a-9bdb4e8315e5/history/logs")
+          if l:
+              for line in (l.get("data",[]) if isinstance(l,dict) else l):
+                  msg=str(line.get("message","")) if isinstance(line,dict) else str(line)
+                  if re.search(r"error|failed|resolve|limit|not found|invalid|build command|wrangler|upload",msg,re.I):
+                      if not re.search(r"secret|token|authorization|password|credential|env var",msg,re.I):print(msg[:800])
+          PY
