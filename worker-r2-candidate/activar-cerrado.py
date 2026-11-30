@@ -62,15 +62,17 @@ def check(minimum):
     return m["bytes"]
 def deploy(ver,message):
     d=w("/deployments","POST",{"strategy":"percentage","versions":[{"version_id":ver,"percentage":100}],"code_update_strategy":{"mode":"immediate"},"annotations":{"workers/message":message}})
-    assert d["versions"]==[{"version_id":ver,"percentage":100}]
-assert active()==OLD
+    print("Solicitud de despliegue aceptada; se verificará por GET independiente.",flush=True)
+current=active()
+print("Version activa antes de continuar:",current,flush=True)
+assert current in (OLD,NEW)
 verify_bindings()
 page=page_state()
 before=check(0)
 assert before<9000000000-52
 print("Precondiciones confirmadas: version anterior activa, portal cerrado, estado inicial bytes:",before,flush=True)
 try:
-    deploy(NEW,"QC cuota conjunta tres R2; portal cerrado")
+    if current==OLD:deploy(NEW,"QC cuota conjunta tres R2; portal cerrado")
     for i in range(8):
         try:
             assert active()==NEW

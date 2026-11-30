@@ -21,4 +21,4 @@ jobs:
           CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
           CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
           QC_MONITOR_SECRET: ${{ secrets.QC_MONITOR_SECRET }}
-        run: python3 worker-r2-candidate/activar-cerrado.py
+        run: python3 worker-r2-candidate/activar-cerrado.py # verificar estado real antes de continuar
