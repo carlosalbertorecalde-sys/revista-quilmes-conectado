@@ -1,0 +1,17 @@
+name: Pruebas aisladas cuota compartida
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['portal-control/**','tests/cuota-compartida.test.mjs','.github/workflows/qc-cuota-compartida-tests.yml']
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/cuota-compartida.test.mjs tests/anunciantes.test.mjs
