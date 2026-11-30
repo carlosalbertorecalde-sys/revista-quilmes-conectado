@@ -1,6 +1,7 @@
 """Instalador y panel local de respaldo editorial (Windows, Python 3.11+)."""
 import argparse, datetime, json, os, pathlib, shutil, subprocess, sys, tempfile, webbrowser
 from respaldo_editorial import archive
+from respaldo_completo import complete,new_recovery
 
 TASK="QC Respaldo Editorial"
 ADMIN="https://revista-quilmes-conectado.pages.dev/admin.html"
@@ -36,7 +37,7 @@ def install(dest,app=None):
     if app.exists(): raise ValueError("Ya existe una instalación o archivos de respaldo. No se sobrescribieron.")
     app.mkdir(parents=True)
     try:
-        for name in ("respaldo_editorial.py","backup_windows.py"):
+        for name in ("respaldo_editorial.py","backup_windows.py","respaldo_completo.py","recuperar_firma.py"):
             shutil.copyfile(pathlib.Path(__file__).resolve().with_name(name),app/name)
         (app/"config.json").write_text(json.dumps({"destino":str(dest)},ensure_ascii=False),encoding="utf-8")
         exe=pathlib.Path(sys.executable)
@@ -69,7 +70,7 @@ def panel(app):
     import tkinter as tk
     from tkinter import messagebox
     import threading
-    root=tk.Tk();root.title("Backup Quilmes Conectado");root.geometry("540x360")
+    root=tk.Tk();root.title("Backup Quilmes Conectado");root.geometry("640x580")
     tk.Label(root,text="Quilmes Conectado",font=("Segoe UI",20,"bold")).pack(pady=14)
     status=tk.StringVar(value="Listo para realizar un respaldo editorial.")
     try:
@@ -81,10 +82,61 @@ def panel(app):
         status.set(result["fecha"]+" · "+result["mensaje"]);btn.config(state="normal")
     def manual():
         if not messagebox.askyesno("Backup","Se guardará o verificará el ZIP editorial en la carpeta elegida. No se cambia Cloudflare. ¿Continuar?"): return
-        btn.config(state="disabled");status.set("Comprobando edición y copia…")
+        btn.config(state="disabled");fullbtn.config(state="disabled");configbtn.config(state="disabled");status.set("Comprobando edición y copia…")
         def job():
-            result=run_backup(app);root.after(0,lambda:finish(result))
+            result=run_backup(app)
+            def done():
+                finish(result);fullbtn.config(state="normal");configbtn.config(state="normal")
+            root.after(0,done)
         threading.Thread(target=job,daemon=True).start()
+    from tkinter import filedialog,simpledialog
+    def configure():
+        try:
+            cfg=json.loads((app/"config.json").read_text(encoding="utf-8"))
+            apk=filedialog.askopenfilename(title="Elegí la APK definitiva firmada",filetypes=[("APK","*.apk")])
+            if not apk:return
+            sign=filedialog.askopenfilename(title="Elegí el archivo original de firma",filetypes=[("Keystore","*.jks *.keystore *.p12 *.pfx"),("Todos","*.*")])
+            if not sign:return
+            public=app/"recuperacion-publica.pem"
+            if not public.exists():
+                private=filedialog.asksaveasfilename(title="Guardar clave de recuperación en otro dispositivo",initialfile="QC_RECUPERACION_PRIVADA.pem",defaultextension=".pem")
+                if not private:return
+                if pathlib.Path(private).resolve().is_relative_to(pathlib.Path(cfg["destino"]).resolve()) or pathlib.Path(private).resolve().is_relative_to(app.resolve()):raise ValueError("La clave debe estar fuera de la carpeta de copias y del programa.")
+                password=simpledialog.askstring("Clave privada","Creá una contraseña de recuperación de al menos 16 caracteres.",show="*",parent=root)
+                if not password:return
+                repeat=simpledialog.askstring("Confirmar","Repetí la contraseña.",show="*",parent=root)
+                if password!=repeat:raise ValueError("Las contraseñas no coinciden.")
+                if not messagebox.askyesno("Firma digital","Se generará una clave privada protegida en el destino elegido y una pública en el programa. Conservá la privada y su contraseña por separado. ¿Continuar?"):return
+                new_recovery(public,private,password)
+            if not messagebox.askyesno("Configurar backup","Se guardarán las rutas de APK y firma en esta computadora. No se copiará la contraseña ni se modificará la aplicación. ¿Continuar?"):return
+            cfg.update(apk=apk,firma=sign,publica=str(public))
+            temp=app/"config.nuevo.json"
+            temp.write_text(json.dumps(cfg,ensure_ascii=False),encoding="utf-8")
+            os.replace(temp,app/"config.json")
+            status.set("Configuración de backup completo guardada.")
+        except Exception as e:messagebox.showerror("Configuración",str(e))
+    def all_backup():
+        try:
+            cfg=json.loads((app/"config.json").read_text(encoding="utf-8"))
+            if not all(cfg.get(k) for k in ("apk","firma","publica")):
+                messagebox.showwarning("Backup","Primero configurá APK y firma.");return
+        except Exception:messagebox.showerror("Backup","Configuración no disponible.");return
+        if not messagebox.askyesno("Backup completo","Se solicitará una copia comercial nueva y se guardarán las cuatro copias en el destino privado. No se modifica la revista ni la firma original. ¿Continuar?"):return
+        credential=simpledialog.askstring("Autorización","Token privado de GitHub del administrador. No se guardará.",show="*",parent=root)
+        if not credential:return
+        fullbtn.config(state="disabled");btn.config(state="disabled");configbtn.config(state="disabled");status.set("Realizando backup completo…")
+        def job():
+            try:
+                r=complete(cfg,credential)
+                msg=" · ".join(k.capitalize()+": "+v["estado"] for k,v in r["componentes"].items())
+                result=save_status(app,r["estado"],msg)
+            except Exception:result=save_status(app,"error","Backup completo no confirmado.")
+            def done():
+                finish(result);fullbtn.config(state="normal");configbtn.config(state="normal")
+            root.after(0,done)
+        threading.Thread(target=job,daemon=True).start()
+    configbtn=tk.Button(root,text="Configurar APK y firma digital",command=configure);configbtn.pack(pady=6)
+    fullbtn=tk.Button(root,text="REALIZAR BACKUP COMPLETO",command=all_backup,height=2,bg="#12664b",fg="white");fullbtn.pack(pady=12)
     btn=tk.Button(root,text="BACKUP EDITORIAL AHORA",command=manual,height=2);btn.pack(pady=14)
     tk.Button(root,text="Respaldo comercial — abrir panel",command=lambda:webbrowser.open(ADMIN)).pack()
     tk.Label(root,text="El respaldo comercial diario se ejecutará en la nube cuando se active.\nLa descarga cifrada se realiza desde el administrador.",wraplength=480).pack(pady=12)
@@ -103,7 +155,7 @@ def main():
         root=tk.Tk();root.withdraw()
         folder=filedialog.askdirectory(title="Elegí la carpeta de respaldos editoriales")
         if not folder:return 0
-        if not messagebox.askyesno("Instalar Backup","Se guardarán dos programas y una configuración en tu perfil, un acceso directo y una tarea diaria de Windows a las 20:00. No se modificará la revista. ¿Instalar?"):return 0
+        if not messagebox.askyesno("Instalar Backup","Se guardarán los programas y una configuración en tu perfil, un acceso directo y una tarea diaria de Windows a las 20:00. No se modificará la revista. ¿Instalar?"):return 0
         try:install(pathlib.Path(folder),app)
         except Exception as e:messagebox.showerror("Instalación",str(e));return 1
         messagebox.showinfo("Instalación","Tarea y acceso directo creados. Comprobá el primer respaldo desde el botón.")
