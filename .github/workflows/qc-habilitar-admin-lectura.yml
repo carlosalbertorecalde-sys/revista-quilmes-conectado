@@ -1,0 +1,63 @@
+name: Habilitar solo consulta administrativa en produccion
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-habilitar-admin-lectura.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-pages-preview-r2
+  cancel-in-progress: false
+jobs:
+  configurar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verificar controlador y habilitar solo lectura
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,copy
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          url=base+"/pages/projects/revista-quilmes-conectado"
+          token=os.environ["CF_PAGES"]
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(url,token,method="GET",body=None):
+              req=urllib.request.Request(url,method=method,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},data=json.dumps(body).encode() if body is not None else None)
+              try:
+                  with op.open(req,timeout=20) as r:d=json.load(r)
+              except urllib.error.HTTPError as e:raise SystemExit(method+" HTTP "+str(e.code))
+              assert d["success"]
+              return d["result"]
+          w=base+"/workers/scripts/revista-quilmes-r2"
+          d=call(w+"/deployments",os.environ["CF_WORKER"])
+          ds=d["deployments"] if isinstance(d,dict) else d
+          ver="0931aadd-f5e6-4591-83c7-cabc7ec87de6"
+          assert sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]==[{"version_id":ver,"percentage":100}]
+          b={x["name"]:x for x in call(w+"/versions/"+ver,os.environ["CF_WORKER"])["resources"]["bindings"]}
+          for k,v in {"QC_PORTAL_INTERNO":"0","QC_PORTAL_QA":"0","QC_PORTAL_ADMIN_READONLY":"1","QC_CUOTA_CONJUNTA_READY":"1"}.items():assert b[k]["text"]==v
+          p=call(url,token)
+          assert p["production_branch"]=="main"
+          prev=copy.deepcopy(p["deployment_configs"]["preview"])
+          prod=copy.deepcopy(p["deployment_configs"]["production"])
+          v=prod["env_vars"]
+          assert v["QC_ADVERTISERS_ENABLED"]["value"]=="0" and v["QC_ADVERTISERS_HOST"]["value"]=="revista-quilmes-conectado.pages.dev"
+          assert not prod.get("r2_buckets")
+          assert prod["services"]["QC_ADVERTISERS_CONTROL"]["entrypoint"]=="PortalAnunciantes"
+          call(url,token,"PATCH",{"deployment_configs":{"production":{"env_vars":{"QC_ADVERTISERS_ADMIN_READONLY":{"type":"plain_text","value":"1"}}}}})
+          a=call(url,token)
+          assert a["deployment_configs"]["preview"]==prev
+          now=a["deployment_configs"]["production"]
+          assert now.get("services")==prod.get("services") and not now.get("r2_buckets")
+          assert now["env_vars"]["QC_ADVERTISERS_ADMIN_READONLY"]["value"]=="1"
+          for k,old in v.items():
+              if k=="QC_ADVERTISERS_ADMIN_READONLY":continue
+              assert now["env_vars"][k]["type"]==old["type"]
+              if old["type"]=="plain_text":assert now["env_vars"][k]["value"]==old["value"]
+          assert now["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="0"
+          print("CONFIRMADO: configuracion de lectura administrativa exclusiva; recepcion comercial cerrada, credenciales conservadas.")
+          PY
