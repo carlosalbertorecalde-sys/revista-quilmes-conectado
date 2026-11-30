@@ -1,0 +1,70 @@
+name: Conectar vista previa a QA sin acceso directo R2
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-conectar-qa-pages.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-pages-preview-r2
+  cancel-in-progress: false
+jobs:
+  conectar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Vincular solo preview y conservar secretos
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,datetime,copy
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          url=base+"/pages/projects/revista-quilmes-conectado"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(url,token,method="GET",body=None):
+              req=urllib.request.Request(url,method=method,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},data=json.dumps(body).encode() if body is not None else None)
+              try:
+                  with op.open(req,timeout=20) as r:d=json.load(r)
+              except urllib.error.HTTPError as e:raise SystemExit(method+" HTTP "+str(e.code))
+              assert d["success"]
+              return d["result"]
+          token=os.environ["CF_PAGES"]
+          d=call(base+"/workers/scripts/revista-quilmes-r2/deployments",os.environ["CF_WORKER"])
+          ds=d["deployments"] if isinstance(d,dict) else d
+          assert sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]==[{"version_id":"1502ba10-655b-464d-96ab-f4392eff2c40","percentage":100}]
+          p=call(url,token)
+          assert p["production_branch"]=="main"
+          production=copy.deepcopy(p["deployment_configs"]["production"])
+          canonical=p["canonical_deployment"]["id"]
+          prev=p["deployment_configs"]["preview"]
+          v=prev.get("env_vars") or {}
+          assert v["QC_ADVERTISERS_ENABLED"]["value"]=="0"
+          assert v["QC_ADVERTISERS_HOST"]["value"]=="maintenance-portal-deposito.revista-quilmes-conectado.pages.dev"
+          assert all(v[k]["type"]=="secret_text" for k in ("QC_TURNSTILE_SECRET","QC_PORTAL_RATE_SECRET"))
+          assert v["QC_TURNSTILE_SITE_KEY"]["type"]=="plain_text"
+          assert not prev.get("services")
+          assert (prev.get("r2_buckets") or {}).get("QC_ADVERTISERS",{}).get("name")=="quilmes-conectado-anunciantes-privado"
+          assert set(prev["r2_buckets"])=={"QC_ADVERTISERS"}
+          service={"service":"revista-quilmes-r2","environment":"production","entrypoint":"PortalPruebas"}
+          end=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=2)).isoformat()
+          plain=lambda v:{"type":"plain_text","value":v}
+          delta={"services":{"QC_ADVERTISERS_QA_CONTROL":service},"r2_buckets":{"QC_ADVERTISERS":None},"env_vars":{"QC_PORTAL_QA_ENABLED":plain("1"),"QC_PORTAL_QA_UNTIL":plain(end),"QC_ADVERTISERS_RETENTION_READY":plain("1")}}
+          call(url,token,"PATCH",{"deployment_configs":{"preview":delta}})
+          after=call(url,token)
+          assert after["canonical_deployment"]["id"]==canonical and after["deployment_configs"]["production"]==production
+          pr=after["deployment_configs"]["preview"]
+          assert not pr.get("r2_buckets"),"Vinculacion directa no retirada"
+          svc=pr["services"]["QC_ADVERTISERS_QA_CONTROL"]
+          assert svc["service"]==service["service"] and svc["entrypoint"]==service["entrypoint"]
+          av=pr["env_vars"]
+          for k in v:
+              assert av[k]["type"]==v[k]["type"]
+              if v[k]["type"]=="plain_text":assert av[k]["value"]==v[k]["value"]
+          for k,val in delta["env_vars"].items():assert av[k]["value"]==val["value"]
+          print("CONFIRMADO: solo vista previa, servicio QA nombrado, R2 directo retirado, claves conservadas, portal comercial cerrado.")
+          print("Vencimiento QA UTC:",end)
+          PY

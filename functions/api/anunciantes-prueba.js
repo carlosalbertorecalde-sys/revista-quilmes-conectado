@@ -6,7 +6,7 @@ const json=(d,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'no-
 export async function prueba(request,env,fetcher=fetch){
  try{
  const u=new URL(request.url);
- if(u.hostname!==HOST||env.QC_PORTAL_QA_ENABLED!=='1'||env.QC_ADVERTISERS_ENABLED!=='0'||!env.QC_ADVERTISERS_QA_CONTROL||env.QC_ADVERTISERS_HOST!==HOST)return json({error:'Prueba deshabilitada'},503);
+ if(!Number.isFinite(Date.parse(env.QC_PORTAL_QA_UNTIL))||Date.now()>=Date.parse(env.QC_PORTAL_QA_UNTIL)||u.hostname!==HOST||env.QC_PORTAL_QA_ENABLED!=='1'||env.QC_ADVERTISERS_ENABLED!=='0'||!env.QC_ADVERTISERS_QA_CONTROL||env.QC_ADVERTISERS_HOST!==HOST)return json({error:'Prueba deshabilitada'},503);
  const qa={...env,QC_ADVERTISERS_ENABLED:'1',QC_ADVERTISERS_CONTROL:env.QC_ADVERTISERS_QA_CONTROL};
  if(request.method==='GET'&&u.searchParams.get('config')==='1')return handle(request,qa,fetcher);
  if(request.method!=='POST'||request.headers.get('Origin')!==u.origin)return json({error:'Método u origen no permitido'},403);
