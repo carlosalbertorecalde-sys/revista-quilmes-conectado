@@ -1,0 +1,38 @@
+name: Verificar estado Pages despues de vinculacion
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-pages-verificacion.yml']
+permissions:
+  contents: read
+jobs:
+  lectura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Lectura de configuracion sin revelar valores sensibles
+        env:
+          CF_TOKEN: ${{ secrets.QC_CF_PAGES_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          url="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["CF_TOKEN"]})
+          with urllib.request.urlopen(req,timeout=20) as r: data=json.load(r)
+          assert data.get("success")
+          p=data["result"]
+          assert p["production_branch"]=="main"
+          for e in ("preview","production"):
+              c=p["deployment_configs"][e]
+              b=c.get("r2_buckets") or {}
+              v=c.get("env_vars") or {}
+              print(e+": variables="+str(len(v))+"; bindings="+str(len(b)))
+              print(e+": QC_ADVERTISERS correcto="+str((b.get("QC_ADVERTISERS") or {}).get("name")=="quilmes-conectado-anunciantes-privado"))
+              print(e+": activacion="+("ausente" if "QC_ADVERTISERS_ENABLED" not in v else "configurada"))
+              for k in ("compatibility_date","compatibility_flags","fail_open","always_use_latest_compatibility_date","usage_model","build_image_major_version","placement"):
+                  print(e+" "+k+"="+json.dumps(c.get(k)))
+              print(e+" claves de configuracion="+",".join(sorted(c)))
+          canonical=p.get("canonical_deployment") or {}
+          print("Produccion commit="+str((canonical.get("deployment_trigger") or {}).get("metadata",{}).get("commit_hash")))
+          print("Solo lectura.")
+          PY
