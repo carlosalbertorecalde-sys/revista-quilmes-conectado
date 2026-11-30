@@ -1,0 +1,55 @@
+name: Verificar despliegue de correccion administrativa
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-verificar-diagnostico-admin.yml']
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verificar rechazo anonimo y bloqueo de escrituras
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import urllib.request,urllib.error,json,os,time
+          host="https://revista-quilmes-conectado.pages.dev"
+          api="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          expected="97058c82ec6810c48c67867bc8c31387b7129793"
+          def get(url,token=None,method="GET",body=None):
+              h={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache","Accept":"application/json"}
+              if token:h["Authorization"]="Bearer "+token
+              if body is not None:h.update({"Content-Type":"application/json","Origin":host})
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=h,method=method,data=json.dumps(body).encode() if body is not None else None),timeout=15) as r:return r.status,r.read()
+              except urllib.error.HTTPError as e:return e.code,b""
+          for i in range(16):
+              status,raw=get(api,os.environ["CF_PAGES"])
+              assert status==200
+              d=json.loads(raw)["result"]
+              cfg=d["deployment_configs"]["production"]
+              assert cfg["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="0"
+              assert cfg["env_vars"]["QC_ADVERTISERS_ADMIN_READONLY"]["value"]=="1"
+              assert not cfg.get("r2_buckets")
+              dep=d["canonical_deployment"]
+              if dep["deployment_trigger"]["metadata"]["commit_hash"]==expected and dep["latest_stage"]["status"]=="success":
+                  u=host+"/api/anunciantes"
+                  a,_=get(u)
+                  f,_=get(u+"?config=1")
+                  p,_=get(u,method="POST",body={})
+                  q,_=get(u,method="PATCH",body={})
+                  dl,_=get(u+"?file=receipt")
+                  print("Anonimo",a,"formulario",f,"envio",p,"revision",q,"adjuntos",dl,flush=True)
+                  if (a,f,p,q,dl)==(401,503,503,503,503):
+                      m,raw=get("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/monitor/estado",os.environ["MONITOR"])
+                      assert m==200 and json.loads(raw)["limite"]==9000000000
+                      print("CONFIRMADO: consulta administrativa protegida, recepcion y adjuntos bloqueados, monitor activo. Falta verificar cuenta propietaria.",flush=True)
+                      break
+              else:print("Despliegue aun no confirmado",i+1,flush=True)
+              time.sleep(5)
+          else:raise SystemExit("Publicacion de solo lectura aun no verificada")
+          PY
