@@ -1,0 +1,69 @@
+name: Reintentar publicacion aprobada de redes
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-reintentar-redes-produccion.yml']
+permissions:
+  contents: read
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reintentar solo despliegue exacto fallido y verificar
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,time,re
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          failed="72b88ec4-20fc-43e3-8f0a-9bdb4e8315e5"
+          expected="23e875f485292061f41dc83d0aac358a1114de7c"
+          def call(path,method="GET"):
+              req=urllib.request.Request(base+path,method=method,headers={"Authorization":"Bearer "+os.environ["CF_PAGES"],"User-Agent":"Mozilla/5.0","Content-Type":"application/json"},data=b"{}" if method=="POST" else None)
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r:
+                      d=json.load(r)
+                      assert d["success"]
+                      return d["result"]
+              except urllib.error.HTTPError as e:
+                  print("HTTP",e.code,path,flush=True)
+                  raise
+          def sha(d):return d.get("deployment_trigger",{}).get("metadata",{}).get("commit_hash")
+          p=call("")
+          cfg=p["deployment_configs"]["production"]
+          assert cfg["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="0" and cfg["env_vars"]["QC_ADVERTISERS_ADMIN_READONLY"]["value"]=="1" and not cfg.get("r2_buckets")
+          d=call("/deployments/"+failed)
+          assert d["environment"]=="production" and sha(d)==expected and d["latest_stage"]["status"]=="failure"
+          logs=call("/deployments/"+failed+"/history/logs")
+          print("Log structure",list(logs) if isinstance(logs,dict) else type(logs).__name__,flush=True)
+          if isinstance(logs,dict):
+              entries=logs.get("data") or logs.get("logs") or []
+          else:entries=logs or []
+          for entry in entries[-20:]:
+              msg=str(entry.get("message") or entry.get("line") or entry.get("text") or "") if isinstance(entry,dict) else str(entry)
+              if msg and not re.search(r"secret|token|authorization|password|credential|env var",msg,re.I):print(msg[:700],flush=True)
+          if sha(p["canonical_deployment"])!=expected:
+              assert sha(p["canonical_deployment"])=="40bee5596e2087a210169a09cc68e810e2ed4300"
+              new=call("/deployments/"+failed+"/retry","POST")
+              print("Retry solicitado",new.get("id"),flush=True)
+          for i in range(22):
+              p=call("")
+              d=p["canonical_deployment"]
+              if sha(d)==expected and d["latest_stage"]["status"]=="success":
+                  host="https://revista-quilmes-conectado.pages.dev"
+                  def public(path):
+                      try:
+                          with urllib.request.urlopen(urllib.request.Request(host+path,headers={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache"}),timeout=15) as r:return r.status,r.read()
+                      except urllib.error.HTTPError as e:return e.code,b""
+                  a,h=public("/anunciantes")
+                  b,js=public("/ad-contacts.js")
+                  c,_=public("/api/anunciantes?config=1")
+                  assert a==200 and all(x in h for x in [b"socialFacebook",b"socialWhatsApp",b"socialInstagram"])
+                  assert b==200 and b"ih*.012" in js and c==503
+                  print("CONFIRMADO: version definitiva publicada; tres campos sociales activos en formulario cerrado e iconos inferiores.",flush=True)
+                  break
+              print("Verificacion",i+1,"canonico",sha(d),flush=True)
+              time.sleep(5)
+          else:raise SystemExit("No se confirmo el nuevo despliegue")
+          PY
