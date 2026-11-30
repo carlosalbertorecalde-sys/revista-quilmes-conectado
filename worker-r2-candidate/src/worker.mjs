@@ -9,6 +9,7 @@ import { autorizarMonitor } from "./monitor.mjs";
 import { autorizarGithub } from "./github-oidc.mjs";
 import { confirmarEdicion, clienteGit } from "./confirmacion.mjs";
 import { depositoQA } from "../../portal-control/deposito-qa.mjs";
+import {portalPermitido} from "../../portal-control/acceso-portal.mjs";
 export class CuotaQC {
   constructor(ctx,env){
     this.env=env;this.store=ctx.storage;this.bucket=new PresupuestoR2(ctx.storage,env.QC_IMAGENES);
@@ -34,11 +35,13 @@ export class CuotaQC {
         const url=new URL(request.url);url.pathname=path.slice(10);
         return this.qa(new Request(url,request));
       }
-      if(path.startsWith("/portal/")&&this.portal&&this.env.QC_PORTAL_INTERNO==="1"){
+      if(path.startsWith("/portal/")&&this.portal){
+        if(path!=="/portal/rate"&&!portalPermitido(this.env,path.slice(7)))return new Response(null,{status:503});
         if(path==="/portal/rate"){
           if(request.method!=="POST")return new Response(null,{status:405});
           const raw=await request.text();if(raw.length>512)return new Response(null,{status:413});
           const d=JSON.parse(raw);
+          if(!portalPermitido(this.env,"/rate",d.tipo))return new Response(null,{status:503});
           const allowed=await this.control.serial(()=>reservarIntento(this.store,d.tipo,d.id));
           return Response.json({ok:allowed,value:allowed},{status:allowed?200:429});
         }
