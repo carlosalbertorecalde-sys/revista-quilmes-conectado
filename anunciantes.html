@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self' blob: data:; base-uri 'none'; object-src 'none'; form-action 'self'">
+<title>Portal de anunciantes · Quilmes Conectado</title><link rel="stylesheet" href="./anunciantes.css"></head>
+<body><header><p class="brand">QUILMES CONECTADO</p><h1>Portal de anunciantes</h1><p>Enviá tu publicidad desde el celular.</p></header>
+<main><form id="request" hidden><p class="info">Tu solicitud queda pendiente de revisión. No se publica ni se confirma el pago automáticamente.</p>
+<label for="person">Nombre y apellido</label><input id="person" maxlength="100" required autocomplete="name">
+<label for="business">Nombre del negocio</label><input id="business" maxlength="90" required autocomplete="organization">
+<label for="phone">WhatsApp de contacto</label><input id="phone" maxlength="25" type="tel" required autocomplete="tel">
+<label for="address">Dirección y localidad (opcional)</label><input id="address" maxlength="180" autocomplete="street-address">
+<label for="edition">Edición solicitada</label><input id="edition" type="month" required>
+<label for="format">Formato de publicidad</label><select id="format" required><option value="half">Media página · imagen horizontal</option><option value="full">Página completa · imagen vertical</option></select>
+<label for="ad">Foto o diseño publicitario</label><input id="ad" type="file" accept="image/jpeg,image/png,image/webp" required><small>JPG, PNG o WebP · hasta 4 MB. Solo se publica la imagen aprobada.</small>
+<label for="payment">Forma de presentación</label><select id="payment"><option value="receipt">Adjunto comprobante de pago</option><option value="promo">Solicito promoción o bonificación</option></select>
+<div id="receiptGroup"><label for="receipt">Comprobante de pago</label><input id="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required><small>Imagen o PDF · hasta 3 MB. No adjuntes contraseñas, tarjetas ni información innecesaria.</small></div>
+<label class="consent"><input id="consent" type="checkbox" required> Autorizo el tratamiento de estos datos para gestionar mi solicitud. Tengo autorización para publicar la imagen del anuncio. Mis datos personales y el comprobante se destinan a la administración y no se publican en la revista. Los archivos originales enviados se conservan durante 60 días desde el envío; después dejan de estar disponibles y se eliminan automáticamente. Se conserva el registro administrativo y la publicidad publicada, cuando corresponda.</label>
+<div id="challenge"></div><button id="send" type="submit" disabled>Enviar solicitud</button></form>
+<p id="status" role="status" aria-live="polite">Comprobando disponibilidad…</p><p><a href="./">Volver a la revista</a></p></main>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script><script src="./anunciantes.js" defer></script></body></html>
