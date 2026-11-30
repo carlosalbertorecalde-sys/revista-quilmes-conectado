@@ -1,3 +1,4 @@
+// Despliegue con configuración administrativa de solo lectura verificada; recepción comercial cerrada.
 import {identidadOrigen} from '../../portal-control/antiabuso.mjs';
 import {depositoControlado} from '../../portal-control/deposito-controlado.mjs';
 const PREFIX='solicitudes/v2/registros/';
