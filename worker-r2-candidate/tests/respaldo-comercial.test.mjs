@@ -47,3 +47,14 @@ test('exportación rechaza archivo manipulado y ruta ajena',async()=>{
  f.map.set('respaldoComercialV1',{dia:'2026-11-30',estado:'confirmado',path:'solicitudes/v2/adjuntos/'+id});
  await assert.rejects(exportarUltimaCopia(args),/no confirmada/);
 });
+
+test('manual crea copia fresca sin alterar programación diaria ni permitir ráfagas',async()=>{
+ const f=setup();await f.backup.diario(day);
+ assert.equal((await f.backup.manual(new Date(day.getTime()+60000))).realizado,true);
+ assert.equal((await f.backup.manual(new Date(day.getTime()+120000))).estado,'limite-manual');
+ assert.equal((await f.backup.diario(day)).realizado,false);assert.equal(f.objects.size,2);
+ const env={...monitorEnv,QC_RESPALDO_EXPORT_READY:'1',QC_ADVERTISERS:{get:async k=>{const b=f.objects.get(k);return b?{size:Buffer.byteLength(b),text:async()=>b}:null}}};
+ const r=await exportarUltimaCopia({env,store:{get:async k=>f.map.get(k)},control:f.control,usarOperacion:async()=>{}});
+ assert.equal((await verificarCopia(r.body,f.clave)).created,new Date(day.getTime()+60000).toISOString());
+});
+test('manual respeta cuota y no sustituye copia válida',async()=>{const f=setup();await f.backup.diario(day);f.map.set('cuota',{...f.map.get('cuota'),bytes:8999999999});await assert.rejects(f.backup.manual(day),/cuota/);assert.equal(f.objects.size,1);assert.equal(f.map.get('respaldoComercialV1').estado,'confirmado')});

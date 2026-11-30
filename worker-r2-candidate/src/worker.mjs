@@ -56,10 +56,11 @@ export class CuotaQC {
       if(request.method==="GET"&&path==="/mantenimiento/respaldo-estado"){
         return Response.json(await estadoRespaldo(this.store,this.env));
       }
-      if(request.method==="POST"&&path==="/mantenimiento/respaldo-comercial"){
+      if(request.method==="POST"&&(path==="/mantenimiento/respaldo-comercial"||path==="/mantenimiento/respaldo-manual")){
+        if(path==="/mantenimiento/respaldo-manual"&&this.env.QC_RESPALDO_MANUAL_READY!=="1")return Response.json({habilitado:false},{status:503});
         if(this.env.QC_RESPALDO_COMERCIAL!=="1"||this.env.QC_RESPALDO_POLITICA_READY!=="1"||this.env.QC_CUOTA_CONJUNTA_READY!=="1"||!this.env.QC_ADVERTISERS)return Response.json({habilitado:false});
         this.respaldo??=new RespaldoComercial({control:this.control,bucket:this.env.QC_ADVERTISERS,store:this.store,usarOperacion:c=>this.bucket.usar(c),clave:claveRespaldo(this.env.QC_RESPALDO_KEY)});
-        return Response.json(await this.respaldo.diario());
+        return Response.json(path==='/mantenimiento/respaldo-manual'?await this.respaldo.manual():await this.respaldo.diario());
       }
       if(request.method==="GET"&&path==="/estado"){
         try{return Response.json(await this.control.estado())}
@@ -190,6 +191,16 @@ export default {
     if(request.headers.get("Origin")!==PANEL)return json({error:"Origen no autorizado"},403);
     if(method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":PANEL,"Access-Control-Allow-Methods":"POST, GET, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Vary":"Origin"}});
     if(!await propietario(request))return json({error:"No autorizado"},401,true);
+    if(p==="/api/respaldo-manual"&&method==="POST"){
+     if(env.QC_RESPALDO_MANUAL_READY!=="1"||env.QC_RESPALDO_COMERCIAL!=="1"||env.QC_RESPALDO_POLITICA_READY!=="1")return json({error:"Respaldo manual deshabilitado"},503,true);
+     const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+     const r=await stub.fetch("https://interno/mantenimiento/respaldo-manual",{method:"POST"});
+     if(!r.ok)return json({error:"Respaldo manual no confirmado"},503,true);
+     const d=await r.json();
+     if(d.estado==='limite-manual')return json({realizado:false,estado:d.estado},429,true);
+     if(d.estado!=='confirmado'||d.realizado!==true)return json({error:"Respaldo manual no confirmado"},503,true);
+     return json({realizado:true,estado:"confirmado"},200,true);
+    }
     if(p==="/api/respaldo-exportar"&&method==="GET"){
      if(env.QC_RESPALDO_EXPORT_READY!=="1"||env.QC_RESPALDO_COMERCIAL!=="1"||env.QC_RESPALDO_POLITICA_READY!=="1")return json({error:"Exportación deshabilitada"},503,true);
      const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
