@@ -1,0 +1,17 @@
+{
+  "rules": [
+    {
+      "id": "qc-adjuntos-60-dias",
+      "enabled": true,
+      "conditions": {
+        "prefix": "solicitudes/v2/adjuntos/"
+      },
+      "deleteObjectsTransition": {
+        "condition": {
+          "type": "Age",
+          "maxAge": 5184000
+        }
+      }
+    }
+  ]
+}
