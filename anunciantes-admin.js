@@ -14,6 +14,26 @@ function label(text,control){const n=node('label',text);n.append(control);return
 function clear(){list.replaceChildren();cursor=null;next.hidden=true}
 async function load(append=false){if(!append)clear();const r=await api(cursor?'?cursor='+encodeURIComponent(cursor):''),d=await r.json();for(const item of d.items)render(item);cursor=d.cursor;next.hidden=!cursor;say(!list.children.length?'No hay solicitudes.':'Solicitudes cargadas. Los comprobantes no son públicos.')}
 get('qaLoad').onclick=()=>run(()=>load(false));next.onclick=()=>run(()=>load(true));
+const backupButton=action('Descargar copia de seguridad cifrada',async()=>{
+ if(typeof BRANCH!=='string'||BRANCH!=='main'||location.origin!=='https://revista-quilmes-conectado.pages.dev'||typeof token!=='string'||!token||!connected)throw Error('Primero conectá GitHub en el panel oficial.');
+ if(!confirm('Se descargará una copia cifrada de los registros comerciales en este dispositivo. Guardala en un lugar privado, separado de la clave de recuperación. No se modifica la revista. ¿Continuar?'))return;
+ const credential=token;
+ backupButton.disabled=true;
+ try{
+  const r=await fetch(QC_WORKER+'/api/respaldo-exportar',{method:'GET',headers:{Authorization:'Bearer '+credential},cache:'no-store',redirect:'error'});
+  if(!connected||token!==credential)throw Error('Sesión cambiada. No se descargó la copia.');
+  if(!r.ok)throw Error(r.status===503?'Respaldo todavía no disponible.':'No se pudo descargar la copia de seguridad.');
+  const match=/^attachment; filename="(QC_RESPALDO_\d{4}-\d{2}-\d{2}\.json)"$/.exec(r.headers.get('Content-Disposition')||'');
+  if(!match||r.headers.get('Content-Type')!=='application/octet-stream')throw Error('Formato de respaldo no confirmado.');
+  const blob=await r.blob();
+  if(!connected||token!==credential||blob.size<64||blob.size>4_000_256)throw Error('Copia no confirmada o sesión cambiada.');
+  const url=URL.createObjectURL(blob),a=node('a');
+  a.href=url;a.download=match[1];document.body.append(a);try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
+  say('Descarga solicitada. Verificá el archivo en Descargas y guardalo fuera de Cloudflare.');
+ }finally{backupButton.disabled=false}
+});
+backupButton.id='qaBackupDownload';root.append(backupButton);
+
 get('forgetToken')?.addEventListener('click',()=>{clear();say('Sesión cerrada.')});get('connect')?.addEventListener('click',()=>{clear();say('')});
 function safeFileName(business,id,mime){const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[mime];if(!ext)throw Error('Formato no permitido.');return business.replace(/[\\/:*?"<>|]/g,'_').slice(0,70)+'-'+id.slice(0,8)+'.'+ext}
 async function file(item,kind,onlyReady=false){const r=await api('?id='+encodeURIComponent(item.id)+'&file='+kind+(onlyReady?'&ready=1':''));const blob=await r.blob();return new File([blob],safeFileName(kind==='ad'?item.business:'comprobante',item.id,blob.type),{type:blob.type})}

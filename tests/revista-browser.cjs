@@ -17,6 +17,9 @@ function fixturePdf(){
  const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PUT,PATCH,OPTIONS','access-control-allow-headers':'*'};
  const logs=[];let r2Writes=0,r2Blocked=false;const r2Keys=new Set();
  const testPortal=process.env.QC_TEST_PORTAL==='1';let portalImage=null,portalSubmission=null;
+ const testBackup=process.env.QC_TEST_BACKUP==='1';let backupReads=0,backupUnavailable=false,backupInvalid=false;
+ const backupBody=JSON.stringify({version:1,iv:'0'.repeat(24),cipher:'a'.repeat(160)});
+
  let portalItem={id:'12345678-1234-1234-1234-123456789012',business:'Comercio ficticio',person:'Persona de prueba',phone:'1155550000',address:'',edition:'2027-01',format:'full',payment:'receipt',adType:'image/png',receiptType:'image/png',payState:'pending',adState:'pending',included:false,updated:'fixture-v1'};
 
  await ctx.route('**/*',async r=>{
@@ -53,6 +56,10 @@ function fixturePdf(){
    if(method==='OPTIONS')return r.fulfill({status:204,headers:cors});
    if(p.startsWith('/imagenes/'))return r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j9XcAAAAASUVORK5CYII=','base64')});
    assert.equal(req.headers().authorization,'Bearer fixture-only');
+   if(testBackup&&p==='/api/respaldo-exportar'&&method==='GET'){
+    backupReads++;
+    return r.fulfill({status:backupUnavailable?503:200,headers:{...cors,'access-control-expose-headers':'Content-Disposition','Content-Disposition':backupInvalid?'attachment; filename="malicioso.json"':'attachment; filename="QC_RESPALDO_2026-11-30.json"'},contentType:'application/octet-stream',body:backupBody});
+   }
    let out,status=200;
    if(p==='/api/carga'&&method==='POST'){
     assert.equal(req.headers()['content-type'],'image/webp');
@@ -79,6 +86,7 @@ function fixturePdf(){
  const page=await ctx.newPage();page.on('dialog',d=>d.accept());
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('https://preview.invalid/admin.html');await page.locator('#token').fill('fixture-only');await page.locator('#connect').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('sin conexión'));assert.equal(logs.length,0);
+ if(testBackup){await page.locator('#qaBackupDownload').click();assert.match(await page.locator('#qaStatus').innerText(),/panel oficial/);assert.equal(backupReads,0);}
  await page.goto(official+'/admin.html');await page.locator('#rememberToken').check();await page.locator('#token').fill('fixture-only');await page.locator('#connect').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Sesión recordada'));
  await page.reload();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Sesión recordada'));assert.equal(await page.locator('#token').inputValue(),'');
  const second=await ctx.newPage();second.on('dialog',d=>d.accept());await second.goto(official+'/admin.html');await second.waitForFunction(()=>document.querySelector('#status').textContent.includes('Sesión recordada'));
@@ -87,6 +95,16 @@ function fixturePdf(){
  await page.reload();await page.waitForFunction(()=>document.readyState==='complete');assert.equal(await page.locator('#edition').isDisabled(),true);
  await page.locator('#token').fill('fixture-only');await page.locator('#connect').click();await page.waitForFunction(()=>!document.querySelector('#edition').disabled);
  console.log('OK: sesión cifrada local, recarga, nueva pestaña, desconexión y eliminación de credencial');
+ if(testBackup){
+  const oldCommits=commits,oldWrites=writes;
+  backupUnavailable=true;await page.locator('#qaBackupDownload').click();await page.waitForFunction(()=>document.querySelector('#qaStatus').textContent.includes('todavía no disponible'));backupUnavailable=false;
+  backupInvalid=true;await page.locator('#qaBackupDownload').click();await page.waitForFunction(()=>document.querySelector('#qaStatus').textContent.includes('Formato de respaldo no confirmado'));backupInvalid=false;
+  const download=page.waitForEvent('download');await page.locator('#qaBackupDownload').click();const saved=await download;
+  assert.equal(saved.suggestedFilename(),'QC_RESPALDO_2026-11-30.json');assert.equal(fs.readFileSync(await saved.path(),'utf8'),backupBody);
+  assert.equal(backupReads,3);assert.equal(commits,oldCommits);assert.equal(writes,oldWrites);
+  console.log('OK: descarga cifrada, sesión requerida, errores, nombre seguro y ausencia de escrituras');
+ }
+
  await page.locator('#smartOpen').click();assert.equal(await page.locator('#smartDialog').isVisible(),false);
  assert.equal(await page.locator('#smartNotice').isVisible(),true);assert.match(await page.locator('#smartNotice').innerText(),/Estás en Edición publicada/);
  await page.locator('#edition').selectOption('borrador.json');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Editando borrador'));

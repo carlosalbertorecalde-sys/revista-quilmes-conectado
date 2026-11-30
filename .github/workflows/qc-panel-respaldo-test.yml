@@ -1,0 +1,21 @@
+name: Panel respaldo comercial - pruebas aisladas
+on:
+  push:
+    branches: [feature/panel-respaldo-comercial]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check anunciantes-admin.js
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: QC_TEST_PORTAL=1 QC_TEST_R2=1 QC_TEST_BACKUP=1 node tests/revista-browser.cjs
