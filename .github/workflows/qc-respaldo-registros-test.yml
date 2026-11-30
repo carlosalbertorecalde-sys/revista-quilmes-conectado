@@ -4,6 +4,8 @@ on:
     branches: [feature/respaldo-registros-comerciales]
     paths:
       - 'portal-control/respaldo-registros*'
+      - 'worker-r2-candidate/src/**'
+      - 'worker-r2-candidate/tests/**'
       - '.github/workflows/qc-respaldo-registros-test.yml'
 permissions:
   contents: read
@@ -18,4 +20,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test portal-control/respaldo-registros.test.mjs
+      - run: node --check worker-r2-candidate/src/worker.mjs && node --test portal-control/respaldo-registros.test.mjs worker-r2-candidate/tests/respaldo-comercial.test.mjs

@@ -1,3 +1,4 @@
+import {RespaldoComercial,claveRespaldo} from "./respaldo-comercial.mjs";
 import {reservarIntento} from "../../portal-control/antiabuso.mjs";
 import { leerEdicionesSeguras } from "./limpieza-automatica.mjs";
 import { diagnosticoLectura } from "./diagnostico-lectura.mjs";
@@ -47,6 +48,11 @@ export class CuotaQC {
         }
         const url=new URL(request.url);url.pathname=path.slice(7);
         return this.portal(new Request(url,request));
+      }
+      if(request.method==="POST"&&path==="/mantenimiento/respaldo-comercial"){
+        if(this.env.QC_RESPALDO_COMERCIAL!=="1"||this.env.QC_RESPALDO_POLITICA_READY!=="1"||this.env.QC_CUOTA_CONJUNTA_READY!=="1"||!this.env.QC_ADVERTISERS)return Response.json({habilitado:false});
+        this.respaldo??=new RespaldoComercial({control:this.control,bucket:this.env.QC_ADVERTISERS,store:this.store,usarOperacion:c=>this.bucket.usar(c),clave:claveRespaldo(this.env.QC_RESPALDO_KEY)});
+        return Response.json(await this.respaldo.diario());
       }
       if(request.method==="GET"&&path==="/estado"){
         try{return Response.json(await this.control.estado())}
@@ -102,7 +108,7 @@ export default {
  async scheduled(controller,env,ctx){
   if(env.QC_ACTIVAR!=="1")return;
   const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
-  ctx.waitUntil((async()=>{const r=await stub.fetch("https://interno/mantenimiento",{method:"POST"});if(!r.ok)throw Error("Mantenimiento R2 no confirmado");if(env.QC_LIMPIEZA_AUTOMATICA==="1"){const c=await stub.fetch("https://interno/mantenimiento/automatico",{method:"POST"});if(!c.ok)throw Error("Limpieza R2 no confirmada")}})());
+  ctx.waitUntil((async()=>{const r=await stub.fetch("https://interno/mantenimiento",{method:"POST"});if(!r.ok)throw Error("Mantenimiento R2 no confirmado");if(env.QC_LIMPIEZA_AUTOMATICA==="1"){const c=await stub.fetch("https://interno/mantenimiento/automatico",{method:"POST"});if(!c.ok)throw Error("Limpieza R2 no confirmada")}if(env.QC_RESPALDO_COMERCIAL==="1"&&env.QC_RESPALDO_POLITICA_READY==="1"){const b=await stub.fetch("https://interno/mantenimiento/respaldo-comercial",{method:"POST"});if(!b.ok)throw Error("Respaldo comercial no confirmado")}})());
  },
  async fetch(request,env){
   const url=new URL(request.url),p=url.pathname,method=request.method;
