@@ -17,7 +17,7 @@ function fixturePdf(){
  const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PUT,PATCH,OPTIONS','access-control-allow-headers':'*'};
  const logs=[];let r2Writes=0,r2Blocked=false;const r2Keys=new Set();
  const testPortal=process.env.QC_TEST_PORTAL==='1';let portalImage=null,portalSubmission=null;
- const testBackup=process.env.QC_TEST_BACKUP==='1';let backupReads=0,backupUnavailable=false,backupInvalid=false;
+ const testBackup=process.env.QC_TEST_BACKUP==='1';let backupReads=0,backupUnavailable=false,backupInvalid=false,backupManual=0;
  const backupBody=JSON.stringify({version:1,iv:'0'.repeat(24),cipher:'a'.repeat(160)});
 
  let portalItem={id:'12345678-1234-1234-1234-123456789012',business:'Comercio ficticio',person:'Persona de prueba',phone:'1155550000',address:'',edition:'2027-01',format:'full',payment:'receipt',adType:'image/png',receiptType:'image/png',payState:'pending',adState:'pending',included:false,updated:'fixture-v1'};
@@ -56,6 +56,10 @@ function fixturePdf(){
    if(method==='OPTIONS')return r.fulfill({status:204,headers:cors});
    if(p.startsWith('/imagenes/'))return r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j9XcAAAAASUVORK5CYII=','base64')});
    assert.equal(req.headers().authorization,'Bearer fixture-only');
+   if(testBackup&&p==='/api/respaldo-manual'&&method==='POST'){
+    backupManual++;
+    return r.fulfill({status:200,headers:cors,json:{realizado:true,estado:'confirmado'}});
+   }
    if(testBackup&&p==='/api/respaldo-exportar'&&method==='GET'){
     backupReads++;
     return r.fulfill({status:backupUnavailable?503:200,headers:{...cors,'access-control-expose-headers':'Content-Disposition','Content-Disposition':backupInvalid?'attachment; filename="malicioso.json"':'attachment; filename="QC_RESPALDO_2026-11-30.json"'},contentType:'application/octet-stream',body:backupBody});
@@ -97,6 +101,7 @@ function fixturePdf(){
  console.log('OK: sesión cifrada local, recarga, nueva pestaña, desconexión y eliminación de credencial');
  if(testBackup){
   const oldCommits=commits,oldWrites=writes;
+  await page.locator('#qaBackupNow').click();await page.waitForFunction(()=>document.querySelector('#qaStatus').textContent.includes('Nueva copia cifrada confirmada'));assert.equal(backupManual,1);
   backupUnavailable=true;await page.locator('#qaBackupDownload').click();await page.waitForFunction(()=>document.querySelector('#qaStatus').textContent.includes('todavía no disponible'));backupUnavailable=false;
   backupInvalid=true;await page.locator('#qaBackupDownload').click();await page.waitForFunction(()=>document.querySelector('#qaStatus').textContent.includes('Formato de respaldo no confirmado'));backupInvalid=false;
   const download=page.waitForEvent('download');await page.locator('#qaBackupDownload').click();const saved=await download;

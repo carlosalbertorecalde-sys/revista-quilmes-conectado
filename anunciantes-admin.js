@@ -32,6 +32,21 @@ const backupButton=action('Descargar copia de seguridad cifrada',async()=>{
   say('Descarga solicitada. Verificá el archivo en Descargas y guardalo fuera de Cloudflare.');
  }finally{backupButton.disabled=false}
 });
+const manualBackup=action('Crear respaldo comercial ahora',async()=>{
+ if(typeof BRANCH!=='string'||BRANCH!=='main'||location.origin!=='https://revista-quilmes-conectado.pages.dev'||typeof token!=='string'||!token||!connected)throw Error('Primero conectá GitHub en el panel oficial.');
+ if(!confirm('Se guardará una nueva copia cifrada en el depósito privado, respetando el límite de almacenamiento. No se publica nada. ¿Continuar?'))return;
+ const credential=token;manualBackup.disabled=true;
+ try{
+  const r=await fetch(QC_WORKER+'/api/respaldo-manual',{method:'POST',headers:{Authorization:'Bearer '+credential},cache:'no-store',redirect:'error'});
+  if(!connected||token!==credential)throw Error('Sesión cambiada. Verificá el estado antes de repetir.');
+  if(r.status===429)throw Error('Ya solicitaste un respaldo reciente. No se generó otro.');
+  if(!r.ok)throw Error('Respaldo manual no confirmado. Verificá el estado antes de repetir.');
+  const d=await r.json();
+  if(!d.realizado||d.estado!=='confirmado')throw Error('Respaldo manual no confirmado.');
+  say('Nueva copia cifrada confirmada. Podés descargarla con el botón siguiente.');
+ }finally{manualBackup.disabled=false}
+});
+manualBackup.id='qaBackupNow';root.append(manualBackup);
 backupButton.id='qaBackupDownload';root.append(backupButton);
 
 get('forgetToken')?.addEventListener('click',()=>{clear();say('Sesión cerrada.')});get('connect')?.addEventListener('click',()=>{clear();say('')});
