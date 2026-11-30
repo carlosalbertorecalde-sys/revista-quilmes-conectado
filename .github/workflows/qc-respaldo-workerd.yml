@@ -1,0 +1,26 @@
+name: Recuperacion comercial aislada workerd
+on:
+  push:
+    branches: [feature/respaldo-registros-comerciales]
+    paths:
+      - 'tests/runtime/respaldo-workerd.mjs'
+      - 'portal-control/respaldo-registros*'
+      - 'worker-r2-candidate/src/**'
+      - '.github/workflows/qc-respaldo-workerd.yml'
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar simulador sin credenciales
+        run: npm install --prefix "$RUNNER_TEMP/qc-runtime" --no-save --package-lock=false wrangler@4.169.1
+      - name: Prueba integral con tres depósitos locales ficticios
+        run: node tests/runtime/respaldo-workerd.mjs
