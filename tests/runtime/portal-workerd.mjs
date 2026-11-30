@@ -7,6 +7,7 @@ const {build}=require('esbuild');
 const bundle=await build({entryPoints:['worker-r2-candidate/src/entrypoint.mjs'],bundle:true,write:false,format:'esm',platform:'neutral',external:['cloudflare:workers']});
 const caller=await build({stdin:{contents:`
 import {handle} from './functions/api/anunciantes.js';
+import {prueba} from './functions/api/anunciantes-prueba.js';
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(url.pathname==='/api/anunciantes')return handle(request,env,async(u,o)=>{
@@ -14,6 +15,7 @@ export default {async fetch(request,env){
    if(u.endsWith('/user'))return Response.json({id:o.headers.Authorization==='Bearer github_pat_test_token_only'?351245470:99});
    return Response.json({permissions:{admin:true}});
  });
+ if(url.pathname==='/qa'){return prueba(request,{...env,QC_ADVERTISERS_ENABLED:'0',QC_ADVERTISERS_HOST:url.hostname,QC_PORTAL_QA_ENABLED:'1'},async(u,o)=>Response.json({success:o.body.get('response')==='valid',hostname:url.hostname,action:'qc_advertiser'}))}
  if(url.pathname==='/health')return env.PUBLIC.fetch('https://internal/health');
  if(url.pathname==='/public-portal')return env.PUBLIC.fetch('https://internal/portal/put',{method:'POST',body:'{}'});
  if(url.pathname==='/monitor')return env.PUBLIC.fetch('https://internal/monitor/estado',{headers:{Authorization:'Bearer test-monitor-secret-32-characters-long'}});
@@ -25,11 +27,11 @@ const textBindings=o=>Object.fromEntries(Object.entries(o).map(([k,value])=>[k,{
 const mf=new Miniflare({host:'127.0.0.1',port:0,workers:[
  {config:{name:'qa-pages',compatibilityDate:'2026-11-23',manifest:manifest(caller.outputFiles[0].text),
  env:{...textBindings({QC_ADVERTISERS_ENABLED:'1',QC_ADVERTISERS_RETENTION_READY:'1',QC_ADVERTISERS_HOST:'qc.local',QC_TURNSTILE_SITE_KEY:'test-site',QC_TURNSTILE_SECRET:'test-secret',QC_PORTAL_RATE_SECRET:'test-only-secret-at-least-32-characters'}),
- QC_ADVERTISERS_CONTROL:{type:'worker',worker:'qa-controller',exportName:'PortalAnunciantes'},PUBLIC:{type:'worker',worker:'qa-controller'}}}},
+ QC_ADVERTISERS_CONTROL:{type:'worker',worker:'qa-controller',exportName:'PortalAnunciantes'},QC_ADVERTISERS_QA_CONTROL:{type:'worker',worker:'qa-controller',exportName:'PortalPruebas'},PUBLIC:{type:'worker',worker:'qa-controller'}}}},
  {config:{name:'qa-controller',compatibilityDate:'2026-11-23',manifest:manifest(bundle.outputFiles[0].text),
- exports:{CuotaQC:{type:'durable-object',storage:'sqlite'},PortalAnunciantes:{type:'worker'}},
+ exports:{CuotaQC:{type:'durable-object',storage:'sqlite'},PortalAnunciantes:{type:'worker'},PortalPruebas:{type:'worker'}},
  env:{QC_CUOTA:{type:'durable-object',worker:'qa-controller',exportName:'CuotaQC'},QC_IMAGENES:{type:'r2',name:'local-revista'},QC_ADVERTISERS:{type:'r2',name:'local-anunciantes'},QC_R2_PRUEBAS:{type:'r2',name:'local-pruebas'},
- ...textBindings({QC_ACTIVAR:'1',QC_CUOTA_CONJUNTA_READY:'1',QC_PORTAL_INTERNO:'1',QC_MONITOR_ACTIVO:'1',QC_MONITOR_SECRET:'test-monitor-secret-32-characters-long'})}}}
+ ...textBindings({QC_ACTIVAR:'1',QC_CUOTA_CONJUNTA_READY:'1',QC_PORTAL_INTERNO:'1',QC_PORTAL_QA:'1',QC_MONITOR_ACTIVO:'1',QC_MONITOR_SECRET:'test-monitor-secret-32-characters-long'})}}}
 ]});
 try{
  const images=await mf.getR2Bucket('QC_IMAGENES','qa-controller'),privateBucket=await mf.getR2Bucket('QC_ADVERTISERS','qa-controller'),testBucket=await mf.getR2Bucket('QC_R2_PRUEBAS','qa-controller');
@@ -55,5 +57,9 @@ try{
  assert.equal((await dispatch('/public-portal')).status,404);
  assert.equal((await images.list()).objects.length,0);
  assert.equal((await testBucket.get('fixture-only')).size,52);
+ const qaHost='maintenance-portal-deposito.revista-quilmes-conectado.pages.dev';
+ const qa=await mf.dispatchFetch('https://'+qaHost+'/qa',{method:'POST',headers:{'Content-Type':'application/json','Origin':'https://'+qaHost,'CF-Connecting-IP':'192.0.2.3'},body:JSON.stringify({turnstile:'valid'})});assert.equal(qa.status,201,await qa.clone().text());
+ assert.equal((await privateBucket.list()).objects.length,2);assert.equal((await testBucket.list({prefix:'qc-portal-qa/'})).objects.length,2);assert.equal((await testBucket.get('fixture-only')).size,52);
+ console.log('CONFIRMADO: QA aislada en prefijo de pruebas, sin nuevos objetos privados de anunciantes.');
  console.log('CONFIRMADO workerd local: servicio nombrado, Durable Object, 3 R2 aislados, cuota, comprobante privado, revision, captcha simulado, limite de intentos y ruta publica rechazada.');
 }finally{await mf.dispose()}

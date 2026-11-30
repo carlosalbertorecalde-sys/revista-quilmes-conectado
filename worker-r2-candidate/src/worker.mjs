@@ -8,6 +8,7 @@ import { enviarAviso } from "./avisos.mjs";
 import { autorizarMonitor } from "./monitor.mjs";
 import { autorizarGithub } from "./github-oidc.mjs";
 import { confirmarEdicion, clienteGit } from "./confirmacion.mjs";
+import { depositoQA } from "../../portal-control/deposito-qa.mjs";
 export class CuotaQC {
   constructor(ctx,env){
     this.env=env;this.store=ctx.storage;this.bucket=new PresupuestoR2(ctx.storage,env.QC_IMAGENES);
@@ -17,10 +18,22 @@ export class CuotaQC {
     const privateBucket=shared?bounded(env.QC_ADVERTISERS):null;
     this.control=new ControlCarga(ctx.storage,this.bucket,shared?[privateBucket,bounded(env.QC_R2_PRUEBAS)]:null);
     this.portal=shared?puentePortal({bucket:env.QC_ADVERTISERS,cuota:{escribir:(source,bytes,write)=>{if(source!=="anunciantes")throw Error("Origen inválido");return this.control.guardarPortal(bytes,write)}},usarOperacion:c=>this.bucket.usar(c),serialLectura:fn=>this.control.serial(fn)}):null;
+    this.qa=shared&&env.QC_PORTAL_QA==="1"?puentePortal({bucket:depositoQA(env.QC_R2_PRUEBAS),cuota:{escribir:(source,bytes,write)=>{if(source!=="anunciantes")throw Error("Origen inválido");return this.control.guardarPortal(bytes,write)}},usarOperacion:c=>this.bucket.usar(c),serialLectura:fn=>this.control.serial(fn)}):null;
   }
   async fetch(request){
     try{
       const path=new URL(request.url).pathname;
+      if(path.startsWith("/qa-portal/")&&this.qa){
+        if(path==="/qa-portal/rate"){
+          if(request.method!=="POST")return new Response(null,{status:405});
+          const raw=await request.text();if(raw.length>512)return new Response(null,{status:413});
+          const d=JSON.parse(raw),store={get:k=>this.store.get("qa:"+k),put:(k,v)=>this.store.put("qa:"+k,v)};
+          const allowed=await this.control.serial(()=>reservarIntento(store,d.tipo,d.id));
+          return Response.json({ok:allowed,value:allowed},{status:allowed?200:429});
+        }
+        const url=new URL(request.url);url.pathname=path.slice(10);
+        return this.qa(new Request(url,request));
+      }
       if(path.startsWith("/portal/")&&this.portal&&this.env.QC_PORTAL_INTERNO==="1"){
         if(path==="/portal/rate"){
           if(request.method!=="POST")return new Response(null,{status:405});
