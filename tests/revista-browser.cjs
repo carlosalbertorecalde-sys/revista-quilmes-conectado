@@ -26,6 +26,7 @@ function fixturePdf(){
    if(url.searchParams.get('config')==='1')return r.fulfill({json:{sitekey:'fixture-only'}});
    if(req.method()==='POST'){portalSubmission=req.postDataJSON();return r.fulfill({status:201,json:{ok:true,id:portalItem.id}});}
    assert.equal(req.headers().authorization,'Bearer fixture-only');
+   if(req.method()==='PATCH'&&url.searchParams.get('bulk')==='1'){const d=req.postDataJSON();assert.equal(d.items.length,1);assert.equal(d.items[0].id,portalItem.id);assert.equal(d.items[0].version,portalItem.updated);portalItem={...portalItem,included:true,updated:'fixture-v3'};return r.fulfill({json:{results:[{id:portalItem.id,ok:true}]}});}
    if(req.method()==='PATCH'){const d=req.postDataJSON();assert.equal(d.version,portalItem.updated);portalItem={...portalItem,payState:d.payState,adState:d.adState,included:d.included,updated:'fixture-v2'};return r.fulfill({json:{ok:true,item:portalItem}});}
    if(url.searchParams.get('file')==='ad'){assert.equal(url.searchParams.get('ready'),'1');assert.equal(portalItem.payState,'paid');assert.equal(portalItem.adState,'approved');return r.fulfill({contentType:'image/png',body:portalImage});}
    return r.fulfill({json:{items:[portalItem],cursor:null}});
@@ -116,7 +117,7 @@ function fixturePdf(){
   const previous=JSON.stringify(draft),previousCommits=commits;
   await page.locator('#qaLoad').click();await page.waitForFunction(()=>document.querySelector('#qaList').textContent.includes('Comercio ficticio'));
   assert.equal(await page.getByRole('button',{name:'Reintentar guardar en PUBLICIDADES'}).count(),0);
-  await page.evaluate(()=>{window.qcNativeExportEnabled=true;window.prompt=(type,data)=>{if(type!=='QC_EXPORT_AD')throw Error('Unexpected bridge');const v=JSON.parse(data);window.fixtureExport=v;queueMicrotask(()=>window.qcFolderExportResult(v.request,true,''));return 'ACCEPTED'}});
+  await page.evaluate(()=>{window.qcNativeExportEnabled=true;window.fixturePrompt=window.prompt;window.prompt=(type,data)=>{if(type!=='QC_EXPORT_AD')throw Error('Unexpected bridge');const v=JSON.parse(data);window.fixtureExport=v;queueMicrotask(()=>window.qcFolderExportResult(v.request,true,''));return 'ACCEPTED'}});
   await page.locator('#qaList select').nth(0).selectOption('paid');
   await page.locator('#qaList select').nth(1).selectOption('approved');
   await page.getByRole('button',{name:'Guardar revisión'}).click();
@@ -130,7 +131,7 @@ function fixturePdf(){
   assert.deepEqual(await page.evaluate(()=>smartItems.find(x=>x.requestId).contacts),portalItem.contacts);
   assert.deepEqual((await page.evaluate(()=>smartPlan.map(p=>p.layout))).sort(),[1,2]);
   assert.equal(JSON.stringify(draft),previous);assert.equal(commits,previousCommits);
-  await page.locator('#smartClose').click();await page.evaluate(()=>{window.qcNativeFolderEnabled=false;window.qcNativeFolderReady();window.qcFolderSetMetadata({})});
+  await page.locator('#smartClose').click();await page.evaluate(()=>{window.qcNativeFolderEnabled=false;window.qcNativeFolderReady();window.qcFolderSetMetadata({});window.prompt=window.fixturePrompt;delete window.fixturePrompt});
   console.log('OK: formulario, aprobación, exportación automática a carpeta simulada, asociación por ID y SHA-256, carga masiva y distribución sin publicación');
  }
 
@@ -248,6 +249,19 @@ function fixturePdf(){
   r2Blocked=true;await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles([file('quota-blocked.png',v)]);await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('9 GB'));assert.equal(JSON.stringify(draft),before);assert.equal(commits,beforeCommits);assert.equal(r2Writes,beforeWrites);r2Blocked=false;
   await page.locator('#smartClose').click();
   console.log('OK: R2 mock upload, signed draft preview, atomic confirmation, 9 GB rejection without GitHub fallback');
+ }
+ if(testPortal){
+  const name='QC_PUBLICIDAD_'+portalItem.id+'.png',hash=require('node:crypto').createHash('sha256').update(v).digest('hex');
+  await page.evaluate(({name,id,hash})=>window.qcFolderSetMetadata({[name]:{id,sha256:hash}}),{name,id:portalItem.id,hash:'0'.repeat(64)});
+  const badChoice=page.waitForEvent('filechooser');await page.locator('#folderOpen').click();await (await badChoice).setFiles([file(name,v)]);
+  await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('no coincide con su ficha'));assert.equal(await page.locator('#smartSave').isDisabled(),true);await page.locator('#smartClose').click();
+  await page.evaluate(({name,id,hash})=>window.qcFolderSetMetadata({[name]:{id,sha256:hash}}),{name,id:portalItem.id,hash});
+  const goodChoice=page.waitForEvent('filechooser');await page.locator('#folderOpen').click();await (await goodChoice).setFiles([file(name,v),file('qc-batch-one.png',h),file('qc-batch-two.png',h)]);
+  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled&&document.querySelector('#smartCount').textContent.startsWith('3 de'));
+  await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 3 imágenes'),{},{timeout:30000});
+  assert.equal(portalItem.included,true);const match=Object.entries(draft).find(([k,x])=>x?.requestId===portalItem.id);assert.ok(match);assert.deepEqual(match[1].contacts,portalItem.contacts);assert.equal(draft._layouts[Math.ceil(Number(match[0])/6)],1);
+  await page.locator('#smartClose').click();const again=page.waitForEvent('filechooser');await page.locator('#folderOpen').click();await (await again).setFiles([file(name,v)]);await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('solicitudes no disponibles omitidos'));assert.equal(await page.locator('#smartSave').isDisabled(),true);await page.locator('#smartClose').click();
+  console.log('OK: hash alterado rechazado; guardado masivo confirmado, contactos persistidos, marcado posterior y reimportación sin duplicados');
  }
  assert.deepEqual(errors,[]);console.log('OK: browser image batch, mixed PDF, existing ads, preview-origin lock, atomic mock conflict');
  console.log('OK: fill partial, fill empty, schedule guard, reject PDF in ads mode');

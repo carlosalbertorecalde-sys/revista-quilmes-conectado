@@ -335,6 +335,7 @@ $('smartSave').onclick=async()=>{
   const newTree=await smartGit('git/trees','POST',{base_tree:parent.tree.sha,tree});
   const commit=await smartGit('git/commits','POST',{message:smartMode==='partial'?'Completar espacio de página '+smartFillPage:smartMode==='fill'?'Completar página '+smartFillPage+' del borrador':smartMode==='article'?'Guardar informe en borrador':'Carga automática de '+n+' publicidades en borrador',tree:newTree.sha,parents:[head]});
   if((await smartGit(ref)).object.sha!==head||activeEditionPath(editions,Date.now())!==active)throw Error('Otro cambio fue guardado o cambió la edición durante la carga. No se modificó la revista; recargá y reintentá.');
+  await qcFolderTransfer.verify(smartItems,editions);
   await qcConfirmar(head,commit.sha);committed=true;
   const pendingMarks=await qcFolderTransfer.mark(smartItems);
   await load();smartSnapshot={path:editionPath,sha:manifestSha};smartClear();smartMsg('Guardadas '+n+' imágenes en el borrador. Total de la revista: '+next._pages+' páginas. Revisá la vista previa antes de programar.'+(pendingMarks?' · '+pendingMarks+' solicitudes no pudieron marcarse; sus identificadores ya están en el borrador y no se duplicarán.':''));
