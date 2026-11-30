@@ -1,0 +1,80 @@
+name: Vincular R2 anunciantes solo en preview
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-pages-preview-r2.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-pages-preview-r2
+  cancel-in-progress: false
+jobs:
+  vincular:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verificar y vincular exclusivamente preview
+        env:
+          CF_TOKEN: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_ACCOUNT: '63e748e62304c244f40ea6cbde655bef'
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error, copy
+          token=os.environ.get("CF_TOKEN","")
+          if not token: raise SystemExit("Secreto Pages no disponible")
+          url="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CF_ACCOUNT"]+"/pages/projects/revista-quilmes-conectado"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def call(method,payload=None):
+              req=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method=method,data=json.dumps(payload).encode() if payload is not None else None)
+              try:
+                  with opener.open(req,timeout=25) as response: d=json.load(response)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit(method+" Pages HTTP "+str(e.code)+"; consultar estado antes de repetir")
+              if not d.get("success"): raise SystemExit("Operacion no confirmada: "+method)
+              return d.get("result",{})
+          def configs(p):
+              if p.get("name")!="revista-quilmes-conectado" or p.get("production_branch")!="main":
+                  raise SystemExit("Proyecto o rama inesperados")
+              d=p.get("deployment_configs",{})
+              if not all(isinstance(d.get(k),dict) for k in ("preview","production")):
+                  raise SystemExit("Entornos no confirmados")
+              return d
+          initial=call("GET")
+          d=configs(initial)
+          print("GET autenticado: acceso Pages confirmado.")
+          prod=copy.deepcopy(d["production"])
+          prev=copy.deepcopy(d["preview"])
+          canon=initial.get("canonical_deployment") or {}
+          if not canon.get("id"): raise SystemExit("Implementacion de produccion no verificable")
+          name="QC_ADVERTISERS"
+          bucket="quilmes-conectado-anunciantes-privado"
+          for k,c in d.items():
+              if k not in ("preview","production"): continue
+              ev=c.get("env_vars") or {}
+              if "QC_ADVERTISERS_ENABLED" in ev and ev["QC_ADVERTISERS_ENABLED"] not in (None,{"type":"plain_text","value":"0"}):
+                  raise SystemExit("Estado de activacion inesperado; no escribir")
+          if name in (prod.get("r2_buckets") or {}): raise SystemExit("Vinculo de produccion inesperado; no escribir")
+          bindings=copy.deepcopy(prev.get("r2_buckets") or {})
+          if name in bindings and bindings[name].get("name")!=bucket:
+              raise SystemExit("Vinculo previo distinto; no sobrescribir")
+          if name not in bindings:
+              bindings[name]={"name":bucket}
+              call("PATCH",{"deployment_configs":{"preview":{"r2_buckets":bindings}}})
+          final=call("GET")
+          after=configs(final)
+          if after["production"]!=prod or (final.get("canonical_deployment") or {}).get("id")!=canon.get("id"):
+              raise SystemExit("ATENCION: diferencia en produccion; inspeccionar sin nuevas escrituras")
+          actual=after["preview"].get("r2_buckets") or {}
+          if set(actual)!=set(bindings) or actual.get(name,{}).get("name")!=bucket:
+              raise SystemExit("Vinculacion preview no confirmada")
+          for key,value in bindings.items():
+              if key!=name and actual.get(key)!=value: raise SystemExit("Vinculo previo alterado")
+          before_other={k:v for k,v in prev.items() if k!="r2_buckets"}
+          after_other={k:v for k,v in after["preview"].items() if k!="r2_buckets"}
+          if before_other!=after_other: raise SystemExit("Otra configuracion preview difiere; inspeccionar")
+          print("CONFIRMADO: QC_ADVERTISERS vinculado exclusivamente a preview.")
+          print("CONFIRMADO: configuracion de produccion y despliegue canonico intactos.")
+          print("Portal permanece desactivado. No se cargaron datos ni se solicito despliegue.")
+          PY
