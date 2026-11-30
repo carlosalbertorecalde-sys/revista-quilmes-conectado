@@ -56,3 +56,15 @@ export class RespaldoComercial{
   }
  }
 }
+
+export async function estadoRespaldo(store,env,ahora=new Date()){
+ if(env.QC_RESPALDO_COMERCIAL!=='1')return {estado:'deshabilitado'};
+ if(env.QC_RESPALDO_POLITICA_READY!=='1'||env.QC_CUOTA_CONJUNTA_READY!=='1'||!env.QC_ADVERTISERS||typeof env.QC_RESPALDO_KEY!=='string'||!/^[a-fA-F0-9]{64}$/.test(env.QC_RESPALDO_KEY))return {estado:'configuracion-incompleta'};
+ const today=ahora.toISOString().slice(0,10),prev=await store.get(marker);
+ if(!prev)return {estado:'sin-copia'};
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(prev.dia)||prev.dia>today||!['confirmado','pendiente','cuota','no-confirmado'].includes(prev.estado))return {estado:'no-verificable'};
+ const age=(Date.parse(today)-Date.parse(prev.dia))/86400000;
+ if(!Number.isInteger(age)||age<0)return {estado:'no-verificable'};
+ if(prev.estado!=='confirmado')return {estado:prev.estado,dia:prev.dia};
+ return {estado:age===0?'confirmado':age===1?'copia-anterior':'atrasado',dia:prev.dia};
+}

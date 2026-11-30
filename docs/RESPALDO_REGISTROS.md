@@ -20,3 +20,6 @@ Se incorpora adaptador al Durable Object principal y al cron existente (cada 15 
 
 ## Cuarta etapa: integración workerd local
 Prueba separada de CI con tres depósitos R2 locales, sin credenciales ni acceso a Cloudflare real. Se ejecuta el controlador candidato, se confirma el respaldo y se reconstruyen registros ficticios en un destino aislado con escritura condicional, sin modificar originales. No equivale a recuperación en el bucket remoto ni a respaldo independiente activado. La ruta de ensayo existe solo en el fixture de CI. No requiere modificar los depósitos existentes.
+
+## Quinta etapa: supervisión candidata
+GET /monitor/respaldo utiliza la autorización ya existente de monitor R2 y devuelve exclusivamente estado y, cuando corresponde, fecha UTC. No devuelve rutas, claves, nombres ni datos personales. Estados: deshabilitado, configuracion-incompleta, sin-copia, confirmado, copia-anterior, atrasado, pendiente, cuota, no-confirmado, no-verificable. Antes de activar en producción, integrar la consulta al informe diario existente, alertar si el estado no es confirmado (permitir copia-anterior solo durante una ventana inicial explícita), comprobar entrega de aviso y no forzar escrituras ni borrados. El informe de producción no se modifica en esta etapa. No se crea una ruta de descarga.

@@ -1,4 +1,4 @@
-import {RespaldoComercial,claveRespaldo} from "./respaldo-comercial.mjs";
+import {RespaldoComercial,claveRespaldo,estadoRespaldo} from "./respaldo-comercial.mjs";
 import {reservarIntento} from "../../portal-control/antiabuso.mjs";
 import { leerEdicionesSeguras } from "./limpieza-automatica.mjs";
 import { diagnosticoLectura } from "./diagnostico-lectura.mjs";
@@ -48,6 +48,9 @@ export class CuotaQC {
         }
         const url=new URL(request.url);url.pathname=path.slice(7);
         return this.portal(new Request(url,request));
+      }
+      if(request.method==="GET"&&path==="/mantenimiento/respaldo-estado"){
+        return Response.json(await estadoRespaldo(this.store,this.env));
       }
       if(request.method==="POST"&&path==="/mantenimiento/respaldo-comercial"){
         if(this.env.QC_RESPALDO_COMERCIAL!=="1"||this.env.QC_RESPALDO_POLITICA_READY!=="1"||this.env.QC_CUOTA_CONJUNTA_READY!=="1"||!this.env.QC_ADVERTISERS)return Response.json({habilitado:false});
@@ -114,6 +117,16 @@ export default {
   const url=new URL(request.url),p=url.pathname,method=request.method;
   if(p==="/"&&method==="GET")return new Response("Hello World!");
   if(p==="/health"&&method==="GET")return json({servicio:"quilmes-conectado-r2",vinculacion:Boolean(env.QC_IMAGENES),control:Boolean(env.QC_CUOTA),cargasHabilitadas:env.QC_ACTIVAR==="1"});
+  if(p==="/monitor/respaldo"&&method==="GET"){
+    if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
+    try{
+      if(!env.QC_CUOTA)return json({error:"No disponible"},503);
+      const stub=env.QC_CUOTA.get(env.QC_CUOTA.idFromName("principal"));
+      const r=await stub.fetch("https://interno/mantenimiento/respaldo-estado");
+      if(!r.ok)return json({error:"No disponible"},503);
+      return json(await r.json());
+    }catch{return json({error:"No disponible"},503)}
+  }
   if(p==="/monitor/estado"&&method==="GET"){
     if(env.QC_MONITOR_ACTIVO!=="1"||!await autorizarMonitor(request,env.QC_MONITOR_SECRET))return json({error:"No autorizado"},401);
     try{

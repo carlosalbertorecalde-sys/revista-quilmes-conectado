@@ -34,10 +34,16 @@ try{
  const dispatch=(path,opts={})=>mf.dispatchFetch('https://qc.local'+path,opts);
  const monitor=async()=>{const r=await dispatch('/monitor/estado',{headers:{Authorization:'Bearer test-monitor-secret-32-characters-long'}});assert.equal(r.status,200);return r.json()};
  const before=await monitor();
+ const backupStatus=async()=>{const r=await dispatch('/monitor/respaldo',{headers:{Authorization:'Bearer test-monitor-secret-32-characters-long'}});assert.equal(r.status,200);return r.json()};
+ assert.equal((await dispatch('/monitor/respaldo')).status,401);
+ assert.deepEqual(await backupStatus(),{estado:'sin-copia'});
+
  assert.equal((await dispatch('/mantenimiento/respaldo-comercial',{method:'POST'})).status,404);
  const run=await dispatch('/fixture-run',{method:'POST'});assert.equal(run.status,200,await run.clone().text());assert.deepEqual(await run.json(),{realizado:true,estado:'confirmado',count:2});
  const backup=(await source.list({prefix:'respaldos/v1/registros/'})).objects;
  assert.equal(backup.length,1);
+ const status=await backupStatus();assert.equal(status.estado,'confirmado');assert.deepEqual(Object.keys(status).sort(),['dia','estado']);
+
  const cipher=await (await source.get(backup[0].key)).text();assert.ok(!cipher.includes('Persona ficticia'));assert.ok(!cipher.includes('ADJUNTO-FICTICIO'));
  const after=await monitor();assert.equal(after.limite,9000000000);assert.ok(after.bytes>=before.bytes+new TextEncoder().encode(cipher).length);
  const again=await dispatch('/fixture-run',{method:'POST'});assert.deepEqual(await again.json(),{realizado:false,estado:'confirmado'});
