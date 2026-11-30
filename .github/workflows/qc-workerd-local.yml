@@ -19,4 +19,4 @@ jobs:
       - name: Instalar simulador oficial sin credenciales Cloudflare
         run: npm install --prefix "$RUNNER_TEMP/qc-runtime" --no-save --package-lock=false wrangler@4.169.1
       - name: Ejecutar prueba de integracion local
-        run: node tests/runtime/portal-workerd.mjs
+        run: node --test tests/runtime/acceso-portal.test.mjs && node tests/runtime/portal-workerd.mjs
