@@ -1,0 +1,60 @@
+name: Inventario R2 y configuracion efectiva solo lectura
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-inventario-cuenta.yml']
+permissions:
+  contents: read
+jobs:
+  lectura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Consultar inventario con permisos existentes
+        env:
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          op=urllib.request.build_opener(NoRedirect())
+          def get(path,token):
+              req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+token})
+              try:
+                  with op.open(req,timeout=20) as r:d=json.load(r)
+              except urllib.error.HTTPError as e:
+                  return e.code,None
+              return (200,d) if d.get("success") else (400,None)
+          verified=False
+          expected={"quilmes-conectado-imagenes","quilmes-conectado-pruebas","quilmes-conectado-anunciantes-privado"}
+          for label in ["CF_WORKER","CF_PAGES"]:
+              token=os.environ.get(label,"")
+              if not token:continue
+              code,d=get("/r2/buckets",token)
+              print(label,"listado R2 HTTP",code)
+              if d:
+                  names={x["name"] for x in d["result"]["buckets"]}
+                  info=d.get("result_info") or {}
+                  cursor=info.get("cursor") or (d.get("result") or {}).get("cursor")
+                  print("Depositos:",sorted(names),"paginacion pendiente:",bool(cursor))
+                  if names==expected and not cursor:verified=True
+              code,m=get("/r2/metrics",token)
+              print(label,"metricas R2 HTTP",code)
+              if m:print("Metricas agregadas:",json.dumps(m["result"]))
+              if verified:break
+          token=os.environ.get("CF_WORKER","")
+          code,d=get("/workers/scripts/revista-quilmes-r2/settings",token)
+          print("Configuracion Worker HTTP",code)
+          if d:
+              b={v["name"]:v for v in d["result"]["bindings"]}
+              print("Bindings nombres y tipos:",[(k,v.get("type")) for k,v in b.items()])
+              print("Bindings R2:",[(k,v.get("bucket_name")) for k,v in b.items() if v.get("type")=="r2_bucket"])
+              for k in ["QC_ACTIVAR","QC_MONITOR_ACTIVO","QC_AVISOS_ACTIVOS","QC_REVISION_ACTIVA","QC_LIMPIEZA_AUTOMATICA"]:
+                  print(k,b.get(k,{}).get("text"))
+              print("Configuracion de compatibilidad:",d["result"].get("compatibility_date"))
+          print("Inventario completo de tres depositos confirmado:",verified)
+          print("Solo lectura; no se realizaron escrituras.")
+          PY
