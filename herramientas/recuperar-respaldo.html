@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Quilmes Conectado — Recuperación local</title>
+<style>body{font:16px system-ui,sans-serif;background:#f5f6f7;color:#18232c;margin:0}main{max-width:640px;margin:32px auto;padding:24px;background:white;border:1px solid #ddd;border-radius:12px}h1{font-size:24px}label{display:block;margin:20px 0 6px}input,button{font:inherit;box-sizing:border-box;max-width:100%}input[type=password]{width:100%;padding:10px}button{padding:12px;margin:14px 0;cursor:pointer}#status{white-space:pre-wrap}small{color:#49535b}</style>
+</head><body><main><h1>Recuperación de respaldo comercial</h1><p>Quilmes Conectado · herramienta sin conexión. No envía datos ni guarda la clave.</p>
+<label for="file">Archivo QC_RESPALDO (.json)</label><input id="file" type="file" accept=".json,application/json">
+<label for="key">Clave privada de recuperación (64 caracteres hexadecimales)</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+<button id="verify" type="button">Verificar copia</button><p id="status" role="status" aria-live="polite">Seleccioná una copia y su clave.</p>
+<button id="recover" type="button" hidden>Exportar registros recuperados sin cifrado</button>
+<p><small>La exportación sin cifrado contiene información personal. Usala únicamente si necesitás recuperar los registros, en un dispositivo privado. No incluye imágenes ni comprobantes.</small></p>
+<button id="clear" type="button">Limpiar sesión local</button></main><script>
+// Verificador local idéntico al formato del respaldo.
+const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
+const prefix='solicitudes/v2/registros/';
+const maxBytes=2_000_000;
+const fields=['id','person','business','phone','address','edition','format','payment','adType','receiptType','payState','adState','included','created','updated'];
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function checkRecord(key,meta){
+ if(!meta||typeof meta!=='object'||!uuid.test(meta.id)||key!==prefix+meta.id)throw Error('Registro inválido');
+ if(!fields.every(f=>typeof meta[f]==='string')||!Number.isFinite(Date.parse(meta.created))||!Number.isFinite(Date.parse(meta.updated)))throw Error('Metadatos inválidos');
+ return Object.fromEntries(fields.map(f=>[f,meta[f]]));
+}
+function hex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}
+function unhex(s){if(typeof s!=='string'||s.length%2||!/^[a-f0-9]+$/.test(s)||s.length>maxBytes*2+128)throw Error('Copia inválida');return Uint8Array.from(s.match(/../g),v=>parseInt(v,16))}
+const aad=enc.encode('QC-registros-comerciales-v1');
+async function keyFor(raw){if(!(raw instanceof Uint8Array)||raw.length!==32)throw Error('Clave de respaldo inválida');return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])}
+
+async function verificarCopia(body,clave){
+ if(typeof body!=='string'||body.length>maxBytes*2+256)throw Error('Copia inválida');
+ const e=JSON.parse(body);
+ if(e.version!==1||typeof e.iv!=='string'||e.iv.length!==24)throw Error('Versión inválida');
+ const key=await keyFor(clave);
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(e.iv),additionalData:aad},key,unhex(e.cipher));
+ const d=JSON.parse(dec.decode(plain));
+ if(d.version!==1||!Number.isFinite(Date.parse(d.created))||!Array.isArray(d.records))throw Error('Contenido inválido');
+ const seen=new Set();
+ const records=d.records.map(r=>{const m=checkRecord(prefix+r.id,r);if(seen.has(m.id))throw Error('Registro duplicado');seen.add(m.id);return m});
+ return {created:d.created,records};
+}
+
+const $=id=>document.getElementById(id);let verified=null,busy=false,epoch=0;
+function clearResult(){verified=null;$('recover').hidden=true;}
+function reset(){epoch++;clearResult();$('key').value='';$('file').value='';$('status').textContent='Seleccioná una copia y su clave.';}
+$('clear').onclick=reset;$('file').onchange=()=>{epoch++;clearResult();$('status').textContent='Verificá el nuevo archivo.'};
+$('key').oninput=()=>{epoch++;clearResult();};
+$('verify').onclick=async()=>{
+ if(busy)return;
+ clearResult();busy=true;$('verify').disabled=true;
+ const current=++epoch;
+ let raw=$('key').value.trim(),keyBytes;
+ $('key').value='';
+ try{
+  const f=$('file').files[0];
+  if(!f||f.size>4_000_256||!/^[a-fA-F0-9]{64}$/.test(raw))throw Error('Entrada inválida');
+  if(!globalThis.crypto?.subtle)throw Error('WebCrypto no disponible');
+  keyBytes=Uint8Array.from(raw.match(/../g),x=>parseInt(x,16));raw='';
+  const result=await verificarCopia(await f.text(),keyBytes);
+  if(current!==epoch)return;
+  verified=result;$('status').textContent='Copia válida. Fecha UTC: '+result.created+'\nRegistros recuperables: '+result.records.length+'. No se escribió ningún archivo.';
+  $('recover').hidden=false;
+ }catch{if(current===epoch){clearResult();$('status').textContent='No se pudo verificar la copia. Revisá el archivo y la clave; usá un navegador actualizado.'}}
+ finally{raw='';keyBytes?.fill(0);busy=false;$('verify').disabled=false}
+};
+$('recover').onclick=()=>{
+ if(!verified||!confirm('Se descargará un archivo SIN CIFRADO que contiene datos personales. Guardalo solo en un lugar privado. ¿Continuar?'))return;
+ const body=JSON.stringify({version:1,created:verified.created,records:verified.records},null,2);
+ const blob=new Blob([body],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='QC_RECUPERADO_'+verified.created.slice(0,10)+'.json';document.body.append(a);try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
+ $('status').textContent='Descarga solicitada. Verificá el archivo y protegelo.';
+ clearResult();
+};
+</script></body></html>
