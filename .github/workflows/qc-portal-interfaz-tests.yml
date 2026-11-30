@@ -1,0 +1,16 @@
+name: Pruebas aisladas interfaz controlada portal
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['portal-control/**','functions/**','tests/**','.github/workflows/qc-portal-interfaz-tests.yml']
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/anunciantes.test.mjs tests/cuota-compartida.test.mjs tests/puente-portal.test.mjs
