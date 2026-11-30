@@ -1,0 +1,70 @@
+name: Preparar configuracion comercial sin abrir portal
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-config-comercial-cerrada.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-pages-preview-r2
+  cancel-in-progress: false
+jobs:
+  configurar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Configurar solo produccion con recepcion desactivada
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          TURNSTILE_SECRET: ${{ secrets.QC_TURNSTILE_SECRET }}
+          SITE_KEY: ${{ vars.QC_TURNSTILE_SITE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,copy,secrets,re
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          url=base+"/pages/projects/revista-quilmes-conectado"
+          token=os.environ["CF_PAGES"]
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(url,token,method="GET",body=None):
+              req=urllib.request.Request(url,method=method,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},data=json.dumps(body).encode() if body is not None else None)
+              try:
+                  with op.open(req,timeout=20) as r:d=json.load(r)
+              except urllib.error.HTTPError as e:raise SystemExit(method+" HTTP "+str(e.code))
+              assert d["success"]
+              return d["result"]
+          site=os.environ["SITE_KEY"]
+          secret=os.environ["TURNSTILE_SECRET"]
+          assert re.fullmatch(r"[A-Za-z0-9_-]{20,100}",site) and re.fullmatch(r"[A-Za-z0-9_-]{20,200}",secret) and site!=secret
+          w=base+"/workers/scripts/revista-quilmes-r2"
+          d=call(w+"/deployments",os.environ["CF_WORKER"])
+          ds=d["deployments"] if isinstance(d,dict) else d
+          ver="27af4cdc-9c05-480f-99f7-b267127f70e9"
+          assert sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]==[{"version_id":ver,"percentage":100}]
+          b={x["name"]:x for x in call(w+"/versions/"+ver,os.environ["CF_WORKER"])["resources"]["bindings"]}
+          assert b["QC_PORTAL_INTERNO"]["text"]=="0" and b["QC_CUOTA_CONJUNTA_READY"]["text"]=="1"
+          p=call(url,token)
+          assert p["production_branch"]=="main"
+          canonical=p["canonical_deployment"]["id"]
+          assert p["canonical_deployment"]["deployment_trigger"]["metadata"]["commit_hash"]=="c2fb730d9e3339b21802e26b748f3a6ac46c926f"
+          prev=copy.deepcopy(p["deployment_configs"]["preview"])
+          assert prev["env_vars"]["QC_PORTAL_QA_ENABLED"]["value"]=="0"
+          prod=p["deployment_configs"]["production"]
+          assert not prod.get("env_vars") and not prod.get("services") and not prod.get("r2_buckets"),"Configuracion preexistente; no sobrescribir"
+          plain=lambda v:{"type":"plain_text","value":v}
+          values={"QC_ADVERTISERS_ENABLED":plain("0"),"QC_ADVERTISERS_HOST":plain("revista-quilmes-conectado.pages.dev"),"QC_ADVERTISERS_RETENTION_READY":plain("1"),"QC_TURNSTILE_SITE_KEY":plain(site),"QC_TURNSTILE_SECRET":{"type":"secret_text","value":secret},"QC_PORTAL_RATE_SECRET":{"type":"secret_text","value":secrets.token_hex(32)}}
+          svc={"service":"revista-quilmes-r2","environment":"production","entrypoint":"PortalAnunciantes"}
+          call(url,token,"PATCH",{"deployment_configs":{"production":{"env_vars":values,"services":{"QC_ADVERTISERS_CONTROL":svc}}}})
+          a=call(url,token)
+          assert a["canonical_deployment"]["id"]==canonical and a["deployment_configs"]["preview"]==prev
+          now=a["deployment_configs"]["production"]
+          assert not now.get("r2_buckets")
+          assert now["services"]["QC_ADVERTISERS_CONTROL"]["service"]==svc["service"]
+          assert now["services"]["QC_ADVERTISERS_CONTROL"]["entrypoint"]==svc["entrypoint"]
+          for k,v in values.items():
+              assert now["env_vars"][k]["type"]==v["type"]
+              if v["type"]=="plain_text":assert now["env_vars"][k]["value"]==v["value"]
+          print("CONFIRMADO: configuracion comercial preparada, portal cerrado, servicio interno vinculado, sin R2 directo, claves protegidas y revista actual intacta.")
+          PY
