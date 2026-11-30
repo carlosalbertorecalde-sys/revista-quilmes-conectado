@@ -20,14 +20,16 @@ export default {async fetch(request,env){
  return new Response(null,{status:404});
 }};
 `,resolveDir:process.cwd(),sourcefile:'qa-entry.mjs'},bundle:true,write:false,format:'esm',platform:'neutral'});
+const manifest=code=>({mainModule:'index.mjs',modules:{'index.mjs':{type:'esm',contents:code}}});
+const textBindings=o=>Object.fromEntries(Object.entries(o).map(([k,value])=>[k,{type:'text',value}]));
 const mf=new Miniflare({host:'127.0.0.1',port:0,workers:[
- {name:'qa-pages',modules:true,script:caller.outputFiles[0].text,compatibilityDate:'2026-11-23',
- bindings:{QC_ADVERTISERS_ENABLED:'1',QC_ADVERTISERS_RETENTION_READY:'1',QC_ADVERTISERS_HOST:'qc.local',QC_TURNSTILE_SITE_KEY:'test-site',QC_TURNSTILE_SECRET:'test-secret',QC_PORTAL_RATE_SECRET:'test-only-secret-at-least-32-characters'},
- serviceBindings:{QC_ADVERTISERS_CONTROL:{name:'qa-controller',entrypoint:'PortalAnunciantes'},PUBLIC:'qa-controller'}},
- {name:'qa-controller',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-11-23',
- durableObjects:{QC_CUOTA:{className:'CuotaQC',useSQLite:true}},
- r2Buckets:{QC_IMAGENES:'local-revista',QC_ADVERTISERS:'local-anunciantes',QC_R2_PRUEBAS:'local-pruebas'},
- bindings:{QC_ACTIVAR:'1',QC_CUOTA_CONJUNTA_READY:'1',QC_PORTAL_INTERNO:'1',QC_MONITOR_ACTIVO:'1',QC_MONITOR_SECRET:'test-monitor-secret-32-characters-long'}}
+ {config:{name:'qa-pages',compatibilityDate:'2026-11-23',manifest:manifest(caller.outputFiles[0].text),
+ env:{...textBindings({QC_ADVERTISERS_ENABLED:'1',QC_ADVERTISERS_RETENTION_READY:'1',QC_ADVERTISERS_HOST:'qc.local',QC_TURNSTILE_SITE_KEY:'test-site',QC_TURNSTILE_SECRET:'test-secret',QC_PORTAL_RATE_SECRET:'test-only-secret-at-least-32-characters'}),
+ QC_ADVERTISERS_CONTROL:{type:'worker',worker:'qa-controller',exportName:'PortalAnunciantes'},PUBLIC:{type:'worker',worker:'qa-controller'}}}},
+ {config:{name:'qa-controller',compatibilityDate:'2026-11-23',manifest:manifest(bundle.outputFiles[0].text),
+ exports:{CuotaQC:{type:'durable-object',storage:'sqlite'},PortalAnunciantes:{type:'worker'}},
+ env:{QC_CUOTA:{type:'durable-object',worker:'qa-controller',exportName:'CuotaQC'},QC_IMAGENES:{type:'r2',name:'local-revista'},QC_ADVERTISERS:{type:'r2',name:'local-anunciantes'},QC_R2_PRUEBAS:{type:'r2',name:'local-pruebas'},
+ ...textBindings({QC_ACTIVAR:'1',QC_CUOTA_CONJUNTA_READY:'1',QC_PORTAL_INTERNO:'1',QC_MONITOR_ACTIVO:'1',QC_MONITOR_SECRET:'test-monitor-secret-32-characters-long'})}}}
 ]});
 try{
  const images=await mf.getR2Bucket('QC_IMAGENES','qa-controller'),privateBucket=await mf.getR2Bucket('QC_ADVERTISERS','qa-controller'),testBucket=await mf.getR2Bucket('QC_R2_PRUEBAS','qa-controller');
