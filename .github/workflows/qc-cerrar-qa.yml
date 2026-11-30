@@ -1,0 +1,62 @@
+name: Cerrar prueba temporal y comprobar almacenamiento
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-cerrar-qa.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-pages-preview-r2
+  cancel-in-progress: false
+jobs:
+  cerrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Deshabilitar QA solo en preview y verificar estado
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,copy
+          url="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(url,token,method="GET",body=None):
+              req=urllib.request.Request(url,method=method,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","User-Agent":"Mozilla/5.0","Accept":"application/json"},data=json.dumps(body).encode() if body is not None else None)
+              try:
+                  with op.open(req,timeout=20) as r:d=json.load(r)
+              except urllib.error.HTTPError as e:raise SystemExit(method+" HTTP "+str(e.code))
+              return d
+          token=os.environ["CF_PAGES"]
+          p=call(url,token)
+          assert p["success"]
+          p=p["result"]
+          assert p["production_branch"]=="main"
+          prod=copy.deepcopy(p["deployment_configs"]["production"])
+          canonical=p["canonical_deployment"]["id"]
+          assert not (prod.get("env_vars") or {}).get("QC_ADVERTISERS_ENABLED",{}).get("value")=="1"
+          preview=p["deployment_configs"]["preview"]
+          v=preview["env_vars"]
+          assert v["QC_ADVERTISERS_ENABLED"]["value"]=="0"
+          assert not preview.get("r2_buckets")
+          result=call(url,token,"PATCH",{"deployment_configs":{"preview":{"env_vars":{"QC_PORTAL_QA_ENABLED":{"type":"plain_text","value":"0"}}}}})
+          assert result["success"]
+          a=call(url,token)["result"]
+          assert a["canonical_deployment"]["id"]==canonical and a["deployment_configs"]["production"]==prod
+          now=a["deployment_configs"]["preview"]
+          assert now["env_vars"]["QC_PORTAL_QA_ENABLED"]["value"]=="0"
+          assert now["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="0"
+          for k,old in v.items():
+              if k=="QC_PORTAL_QA_ENABLED":continue
+              assert now["env_vars"][k]["type"]==old["type"]
+              if old["type"]=="plain_text":assert now["env_vars"][k]["value"]==old["value"]
+          assert not now.get("r2_buckets")
+          assert now.get("services")==preview.get("services")
+          print("CONFIRMADO: QA deshabilitada en configuracion preview; produccion intacta; claves conservadas.",flush=True)
+          m=call("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/monitor/estado",os.environ["MONITOR"])
+          assert m["version"]==1 and m["limite"]==9000000000 and m["bytes"]>23
+          print("CONFIRMADO: monitor incluye la prueba realizada; bytes:",m["bytes"],flush=True)
+          PY
