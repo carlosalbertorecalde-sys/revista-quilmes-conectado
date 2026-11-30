@@ -1,0 +1,38 @@
+name: Consultar dominio real de preview
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-preview-host.yml']
+permissions:
+  contents: read
+jobs:
+  lectura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Consultar alias y estado sin modificar Cloudflare
+        env:
+          CF_TOKEN: ${{ secrets.QC_CF_PAGES_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          root="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          def get(path):
+              with urllib.request.urlopen(urllib.request.Request(root+path,headers={"Authorization":"Bearer "+os.environ["CF_TOKEN"]}),timeout=20) as r: d=json.load(r)
+              assert d["success"]
+              return d["result"]
+          p=get("")
+          assert p["production_branch"]=="main"
+          print("Dominio produccion:",p.get("subdomain"))
+          c=p.get("source",{}).get("config",{})
+          print("Configuracion previews:",c.get("preview_deployment_setting"))
+          ds=get("/deployments?env=preview&per_page=25")
+          found=False
+          for d in ds:
+              t=(d.get("deployment_trigger") or {}).get("metadata") or {}
+              if t.get("branch")=="maintenance/portal-deposito-privado":
+                  print("Preview:",d.get("url"),"aliases:",d.get("aliases"),"status:",(d.get("latest_stage") or {}).get("status"),"commit:",t.get("commit_hash"))
+                  found=True
+          print("Rama de mantenimiento encontrada:",found)
+          print("Sin escrituras en Cloudflare.")
+          PY
