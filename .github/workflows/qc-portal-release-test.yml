@@ -1,7 +1,7 @@
 name: Verificar portal comercial antes de publicar
 on:
   push:
-    branches: [release/portal-comercial-cerrado]
+    branches: [release/portal-comercial-cerrado, release/contactos-integrados]
   pull_request:
     branches: [main]
     paths: ['anunciantes*','functions/api/anunciantes.js','portal-control/**','admin.html']
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check anunciantes.js && node --check anunciantes-admin.js && node --check functions/api/anunciantes.js
+      - run: node --check ad-contacts.js && node --check anunciantes.js && node --check anunciantes-admin.js && node --check functions/api/anunciantes.js
       - run: node --test tests/anunciantes.test.mjs tests/antiabuso.test.mjs
   browser:
     runs-on: ubuntu-24.04
