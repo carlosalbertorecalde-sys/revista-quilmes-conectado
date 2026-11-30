@@ -1,0 +1,65 @@
+name: Configurar Turnstile solo en preview desactivado
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-turnstile-preview.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-pages-preview-r2
+  cancel-in-progress: false
+jobs:
+  configurar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Guardar claves sin exponerlas ni habilitar portal
+        env:
+          CF_TOKEN: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          TURNSTILE_SECRET: ${{ secrets.QC_TURNSTILE_SECRET }}
+          SITE_KEY: ${{ vars.QC_TURNSTILE_SITE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json,os,secrets,re,urllib.request,urllib.error,copy
+          token=os.environ.get("CF_TOKEN","")
+          secret=os.environ.get("TURNSTILE_SECRET","")
+          site=os.environ.get("SITE_KEY","")
+          if not token or not re.fullmatch(r"[A-Za-z0-9_-]{20,100}",site) or not re.fullmatch(r"[A-Za-z0-9_-]{20,200}",secret) or site==secret:
+              raise SystemExit("Credenciales no verificables; sin escrituras")
+          url="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def call(method,payload=None):
+              req=urllib.request.Request(url,method=method,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},data=json.dumps(payload).encode() if payload is not None else None)
+              try:
+                  with opener.open(req,timeout=25) as r:d=json.load(r)
+              except urllib.error.HTTPError as e:raise SystemExit(method+" Pages HTTP "+str(e.code))
+              if not d.get("success"):raise SystemExit("Operacion no confirmada: "+method)
+              return d["result"]
+          p=call("GET")
+          assert p["production_branch"]=="main"
+          cfg=p["deployment_configs"]
+          before=copy.deepcopy(cfg["production"])
+          canon=p["canonical_deployment"]["id"]
+          prev=cfg["preview"]
+          assert (prev.get("r2_buckets") or {}).get("QC_ADVERTISERS",{}).get("name")=="quilmes-conectado-anunciantes-privado"
+          existing=prev.get("env_vars") or {}
+          if existing:raise SystemExit("Variables preview preexistentes; no sobrescribir")
+          host="maintenance-portal-deposito.revista-quilmes-conectado.pages.dev"
+          def plain(v):return {"type":"plain_text","value":v}
+          vals={"QC_TURNSTILE_SITE_KEY":plain(site),"QC_TURNSTILE_SECRET":{"type":"secret_text","value":secret},"QC_PORTAL_RATE_SECRET":{"type":"secret_text","value":secrets.token_hex(32)},"QC_ADVERTISERS_HOST":plain(host),"QC_ADVERTISERS_ENABLED":plain("0")}
+          call("PATCH",{"deployment_configs":{"preview":{"env_vars":vals}}})
+          after=call("GET")
+          assert after["deployment_configs"]["production"]==before
+          assert after["canonical_deployment"]["id"]==canon
+          now=after["deployment_configs"]["preview"]
+          assert now["r2_buckets"]==prev["r2_buckets"]
+          v=now["env_vars"]
+          for k in vals:
+              assert v[k]["type"]==vals[k]["type"]
+              if vals[k]["type"]=="plain_text":assert v[k]["value"]==vals[k]["value"]
+          print("CONFIRMADO: cinco variables exclusivamente preview, dos secretos cifrados, portal desactivado.")
+          print("CONFIRMADO: R2 preview conservado, configuracion y despliegue produccion intactos.")
+          print("Las claves no se imprimieron. Validacion real de Turnstile pendiente.")
+          PY
