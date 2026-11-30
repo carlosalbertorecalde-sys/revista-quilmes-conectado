@@ -1,0 +1,53 @@
+name: Diagnostico de activacion R2 sin cambios
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-diagnostico-activacion-r2.yml']
+permissions:
+  contents: read
+jobs:
+  lectura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Consultar estado y registros de la activacion anterior
+        env:
+          CF_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          account="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          worker=account+"/workers/scripts/revista-quilmes-r2"
+          live="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def call(url,token=None,payload=None):
+              h={"User-Agent":"Mozilla/5.0","Accept":"application/json","Cache-Control":"no-cache"}
+              if token:h["Authorization"]="Bearer "+token
+              if payload is not None:h["Content-Type"]="application/json"
+              req=urllib.request.Request(url,headers=h,data=json.dumps(payload).encode() if payload is not None else None)
+              try:
+                  with op.open(req,timeout=20) as r:return r.status,json.load(r)
+              except urllib.error.HTTPError as e:return e.code,None
+          code,d=call(worker+"/deployments",os.environ["CF_TOKEN"])
+          assert code==200 and d["success"]
+          ds=d["result"]
+          ds=ds["deployments"] if isinstance(ds,dict) else ds
+          for x in sorted(ds,key=lambda x:x["created_on"],reverse=True)[:5]:
+              print("Despliegue",x["created_on"],x["versions"])
+          assert sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]==[{"version_id":"46459c39-c77b-47cf-bcfc-5602dd2faa91","percentage":100}]
+          for path,token in [("/health",None),("/monitor/estado",os.environ["MONITOR"])]:
+              status,result=call(live+path,token)
+              print(path,"HTTP",status,"resultado",result)
+              assert status==200
+          # Query is read-only; do not log raw events, headers or payloads.
+          payload={"queryId":"qc-r2-activation-diagnostic","timeframe":{"from":1796064180000,"to":1796064360000},"parameters":{"datasets":["cloudflare-workers"],"filters":[{"key":"$workers.scriptName","operation":"eq","type":"string","value":"revista-quilmes-r2"}],"limit":50}}
+          code,d=call(account+"/workers/observability/telemetry/query",os.environ["CF_TOKEN"],payload)
+          print("Consulta de telemetria HTTP",code)
+          if d:
+              result=d.get("result")
+              print("Telemetria disponible:",bool(result),"claves:",sorted(result) if isinstance(result,dict) else None)
+          print("Version anterior y monitor comprobados. Sin cambios de configuracion.")
+          PY
