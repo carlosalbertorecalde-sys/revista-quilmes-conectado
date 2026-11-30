@@ -115,15 +115,23 @@ function fixturePdf(){
   await merchant.close();
   const previous=JSON.stringify(draft),previousCommits=commits;
   await page.locator('#qaLoad').click();await page.waitForFunction(()=>document.querySelector('#qaList').textContent.includes('Comercio ficticio'));
-  assert.equal(await page.getByRole('button',{name:'Preparar para el borrador'}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Reintentar guardar en PUBLICIDADES'}).count(),0);
+  await page.evaluate(()=>{window.qcNativeExportEnabled=true;window.prompt=(type,data)=>{if(type!=='QC_EXPORT_AD')throw Error('Unexpected bridge');const v=JSON.parse(data);window.fixtureExport=v;queueMicrotask(()=>window.qcFolderExportResult(v.request,true,''));return 'ACCEPTED'}});
   await page.locator('#qaList select').nth(0).selectOption('paid');
   await page.locator('#qaList select').nth(1).selectOption('approved');
   await page.getByRole('button',{name:'Guardar revisión'}).click();
-  await page.getByRole('button',{name:'Preparar para el borrador'}).click();
-  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled&&document.querySelector('#smartCount').textContent.startsWith('1 de'));
-  assert.equal(await page.locator('#smartDialog').isVisible(),true);assert.equal(JSON.stringify(draft),previous);assert.equal(commits,previousCommits);
-  await page.locator('#smartClose').click();
-  console.log('OK: portal móvil, formulario y comprobante, revisión, integración de publicidad con borrador sin publicar');
+  await page.waitForFunction(()=>document.querySelector('#qaStatus').textContent.includes('enlaces guardados en PUBLICIDADES'));
+  const exported=await page.evaluate(()=>window.fixtureExport);assert.equal(exported.id,portalItem.id);assert.deepEqual(exported.contacts,portalItem.contacts);assert.ok(!('phone' in exported)&&!('person' in exported));
+  assert.equal(JSON.stringify(draft),previous);assert.equal(commits,previousCommits);
+  const name='QC_PUBLICIDAD_'+portalItem.id+'.png',hash=require('node:crypto').createHash('sha256').update(v).digest('hex');
+  await page.evaluate(({name,id,hash})=>{window.qcNativeFolderEnabled=true;window.qcNativeFolderReady();window.qcFolderSetMetadata({[name]:{id,sha256:hash}})},{name,id:portalItem.id,hash});
+  const folderPromise=page.waitForEvent('filechooser');await page.locator('#folderOpen').click();const folder=await folderPromise;await folder.setFiles([file(name,v),file('folder-horizontal-1.png',h),file('folder-horizontal-2.png',h)]);
+  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled&&document.querySelector('#smartCount').textContent.startsWith('3 de'));
+  assert.deepEqual(await page.evaluate(()=>smartItems.find(x=>x.requestId).contacts),portalItem.contacts);
+  assert.deepEqual((await page.evaluate(()=>smartPlan.map(p=>p.layout))).sort(),[1,2]);
+  assert.equal(JSON.stringify(draft),previous);assert.equal(commits,previousCommits);
+  await page.locator('#smartClose').click();await page.evaluate(()=>{window.qcNativeFolderEnabled=false;window.qcNativeFolderReady();window.qcFolderSetMetadata({})});
+  console.log('OK: formulario, aprobación, exportación automática a carpeta simulada, asociación por ID y SHA-256, carga masiva y distribución sin publicación');
  }
 
  assert.equal(await page.locator('#batch,#multi,#queue').count(),0);assert.equal(await page.getByText('Cargar varias imágenes (hasta 30)',{exact:true}).count(),0);console.log('OK: obsolete 30-image upload removed');
