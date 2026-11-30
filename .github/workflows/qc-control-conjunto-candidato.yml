@@ -1,0 +1,16 @@
+name: Regresion controlador conjunto candidato
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['worker-r2-candidate/**','.github/workflows/qc-control-conjunto-candidato.yml']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2-candidate/tests/*.test.mjs tests/anunciantes.test.mjs tests/puente-portal.test.mjs tests/cuota-compartida.test.mjs
