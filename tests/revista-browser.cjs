@@ -79,7 +79,14 @@ function fixturePdf(){
  const page=await ctx.newPage();page.on('dialog',d=>d.accept());
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('https://preview.invalid/admin.html');await page.locator('#token').fill('fixture-only');await page.locator('#connect').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('sin conexión'));assert.equal(logs.length,0);
- await page.goto(official+'/admin.html');await page.locator('#token').fill('fixture-only');await page.locator('#connect').click();await page.waitForFunction(()=>!document.querySelector('#edition').disabled);
+ await page.goto(official+'/admin.html');await page.locator('#rememberToken').check();await page.locator('#token').fill('fixture-only');await page.locator('#connect').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Sesión recordada'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Sesión recordada'));assert.equal(await page.locator('#token').inputValue(),'');
+ const second=await ctx.newPage();second.on('dialog',d=>d.accept());await second.goto(official+'/admin.html');await second.waitForFunction(()=>document.querySelector('#status').textContent.includes('Sesión recordada'));
+ assert.equal(await second.evaluate(()=>Object.values(localStorage).some(s=>s.includes('fixture-only'))),false);
+ await second.locator('#forgetToken').click();await second.waitForFunction(()=>document.querySelector('#edition').disabled);assert.equal(await second.evaluate(()=>window.qcSessionVault.read()),'');await second.close();
+ await page.reload();await page.waitForFunction(()=>document.readyState==='complete');assert.equal(await page.locator('#edition').isDisabled(),true);
+ await page.locator('#token').fill('fixture-only');await page.locator('#connect').click();await page.waitForFunction(()=>!document.querySelector('#edition').disabled);
+ console.log('OK: sesión cifrada local, recarga, nueva pestaña, desconexión y eliminación de credencial');
  await page.locator('#smartOpen').click();assert.equal(await page.locator('#smartDialog').isVisible(),false);
  assert.equal(await page.locator('#smartNotice').isVisible(),true);assert.match(await page.locator('#smartNotice').innerText(),/Estás en Edición publicada/);
  await page.locator('#edition').selectOption('borrador.json');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Editando borrador'));
