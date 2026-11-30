@@ -1,0 +1,60 @@
+name: Verificar versiones R2 individuales sin escrituras
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-verificar-versiones-r2.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Consultar despliegue activo y versiones exactas
+        env:
+          CF_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/workers/scripts/revista-quilmes-r2"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def req(url,token=None):
+              h={"Authorization":"Bearer "+token} if token else {}
+              with op.open(urllib.request.Request(url,headers=h),timeout=20) as r:return json.load(r)
+          def get(p):
+              d=req(base+p,os.environ["CF_TOKEN"])
+              assert d["success"]
+              return d["result"]
+          d=get("/deployments")
+          ds=d.get("deployments") if isinstance(d,dict) else d
+          active=sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]
+          old="46459c39-c77b-47cf-bcfc-5602dd2faa91"
+          new="27af4cdc-9c05-480f-99f7-b267127f70e9"
+          print("Trafico actual:",active)
+          assert len(active)==1 and active[0]["version_id"]==old and active[0]["percentage"]==100
+          for label,version in [("ACTIVA",old),("CANDIDATA",new)]:
+              d=get("/versions/"+version)
+              b={x["name"]:x for x in d["resources"]["bindings"]}
+              print(label,"bindings:",[(k,v["type"]) for k,v in b.items()])
+              for k in ["QC_MONITOR_SECRET","QC_PREVIEW_SECRET"]:assert b[k]["type"]=="secret_text"
+              for k,v in {"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_LIMPIEZA_AUTOMATICA":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0"}.items():assert b[k].get("text")==v
+              assert b["QC_IMAGENES"]["bucket_name"]=="quilmes-conectado-imagenes"
+              assert b["QC_CUOTA"]["type"]=="durable_object_namespace"
+              if label=="ACTIVA":
+                  previous=b["QC_CUOTA"].get("namespace_id")
+                  assert "QC_ADVERTISERS" not in b and "QC_CUOTA_CONJUNTA_READY" not in b
+              else:
+                  assert b["QC_ADVERTISERS"]["bucket_name"]=="quilmes-conectado-anunciantes-privado"
+                  assert b["QC_R2_PRUEBAS"]["bucket_name"]=="quilmes-conectado-pruebas"
+                  assert b["QC_PORTAL_INTERNO"]["text"]=="0" and b["QC_CUOTA_CONJUNTA_READY"]["text"]=="1"
+                  if previous:assert previous==b["QC_CUOTA"].get("namespace_id")
+              print(label,"configuracion confirmada",version)
+          live="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          health=req(live+"/health")
+          monitor=req(live+"/monitor/estado",os.environ["MONITOR"])
+          assert health["cargasHabilitadas"] and monitor["limite"]==9000000000
+          print("CONFIRMADO: version anterior con 100% del trafico; candidata cargada sin trafico; monitor activo, bytes:",monitor["bytes"])
+          PY
