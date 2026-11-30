@@ -8,7 +8,7 @@ function say(s){status.textContent=s}
 function node(tag,content){const n=document.createElement(tag);if(content!==undefined)n.textContent=content;return n}
 function action(text,fn){const b=node('button',text);b.type='button';b.onclick=()=>run(fn);return b}
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){say(e.message)}finally{busy=false}}
-async function api(params='',opts={}){if(typeof token!=='string'||!token||!connected)throw Error('Primero conectá GitHub en el apartado 1.');const r=await fetch('./api/anunciantes'+params,{...opts,cache:'no-store',headers:{'Authorization':'Bearer '+token,...(opts.headers||{})}});if(!r.ok){const data=await r.json().catch(()=>({}));throw Error(data.error||'No se pudo consultar el portal.')}return r}
+async function api(params='',opts={}){if(typeof token!=='string'||!token||!connected)throw Error('Primero conectá GitHub en el apartado 1.');const r=await qcFetch('./api/anunciantes'+params,{...opts,cache:'no-store',headers:{'Authorization':'Bearer '+token,...(opts.headers||{})}});if(!r.ok){const data=await r.json().catch(()=>({}));throw Error(data.error||'No se pudo consultar el portal.')}return r}
 function select(options,value){const s=node('select');for(const [v,t] of options){const o=node('option',t);o.value=v;s.append(o)}s.value=value;return s}
 function label(text,control){const n=node('label',text);n.append(control);return n}
 function clear(){list.replaceChildren();cursor=null;next.hidden=true}
