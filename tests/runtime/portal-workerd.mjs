@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
+const require=createRequire(join(process.env.RUNNER_TEMP,'qc-runtime','package.json'));
+const {Miniflare}=require('miniflare');
+const {build}=require('esbuild');
+const bundle=await build({entryPoints:['worker-r2-candidate/src/entrypoint.mjs'],bundle:true,write:false,format:'esm',platform:'neutral',external:['cloudflare:workers']});
+const caller=await build({stdin:{contents:`
+import {handle} from './functions/api/anunciantes.js';
+export default {async fetch(request,env){
+ const url=new URL(request.url);
+ if(url.pathname==='/api/anunciantes')return handle(request,env,async(u,o)=>{
+   if(u.includes('siteverify'))return Response.json({success:o.body.get('response')==='valid',hostname:'qc.local',action:'qc_advertiser'});
+   if(u.endsWith('/user'))return Response.json({id:o.headers.Authorization==='Bearer github_pat_test_token_only'?351245470:99});
+   return Response.json({permissions:{admin:true}});
+ });
+ if(url.pathname==='/health')return env.PUBLIC.fetch('https://internal/health');
+ if(url.pathname==='/public-portal')return env.PUBLIC.fetch('https://internal/portal/put',{method:'POST',body:'{}'});
+ if(url.pathname==='/monitor')return env.PUBLIC.fetch('https://internal/monitor/estado',{headers:{Authorization:'Bearer test-monitor-secret-32-characters-long'}});
+ return new Response(null,{status:404});
+}};
+`,resolveDir:process.cwd(),sourcefile:'qa-entry.mjs'},bundle:true,write:false,format:'esm',platform:'neutral'});
+const mf=new Miniflare({host:'127.0.0.1',port:0,workers:[
+ {name:'qa-pages',modules:true,script:caller.outputFiles[0].text,compatibilityDate:'2026-11-23',
+ bindings:{QC_ADVERTISERS_ENABLED:'1',QC_ADVERTISERS_RETENTION_READY:'1',QC_ADVERTISERS_HOST:'qc.local',QC_TURNSTILE_SITE_KEY:'test-site',QC_TURNSTILE_SECRET:'test-secret',QC_PORTAL_RATE_SECRET:'test-only-secret-at-least-32-characters'},
+ serviceBindings:{QC_ADVERTISERS_CONTROL:{name:'qa-controller',entrypoint:'PortalAnunciantes'},PUBLIC:'qa-controller'}},
+ {name:'qa-controller',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-11-23',
+ durableObjects:{QC_CUOTA:{className:'CuotaQC',useSQLite:true}},
+ r2Buckets:{QC_IMAGENES:'local-revista',QC_ADVERTISERS:'local-anunciantes',QC_R2_PRUEBAS:'local-pruebas'},
+ bindings:{QC_ACTIVAR:'1',QC_CUOTA_CONJUNTA_READY:'1',QC_PORTAL_INTERNO:'1',QC_MONITOR_ACTIVO:'1',QC_MONITOR_SECRET:'test-monitor-secret-32-characters-long'}}
+]});
+try{
+ const images=await mf.getR2Bucket('QC_IMAGENES','qa-controller'),privateBucket=await mf.getR2Bucket('QC_ADVERTISERS','qa-controller'),testBucket=await mf.getR2Bucket('QC_R2_PRUEBAS','qa-controller');
+ await testBucket.put('fixture-only','x'.repeat(52));
+ const dispatch=(path,opts={})=>mf.dispatchFetch('https://qc.local'+path,opts);
+ const auth='Bearer github_pat_test_token_only';
+ const req=(method,query='',body,token=auth)=>dispatch('/api/anunciantes'+query,{method,headers:{'CF-Connecting-IP':'192.0.2.1',...(token?{Authorization:token}:{}),...(body?{'Content-Type':'application/json',Origin:'https://qc.local'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const health=await dispatch('/health');assert.equal(health.status,200);
+ const before=await (await dispatch('/monitor')).json();assert.equal(before.bytes,52);
+ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVZkAAAAASUVORK5CYII=';
+ const payload={person:'Persona ficticia',business:'Comercio QA',phone:'1155550000',address:'',edition:'2027-01',format:'full',payment:'receipt',consent:true,turnstile:'valid',ad:{type:'image/png',data:png},receipt:{type:'image/png',data:png}};
+ const bad=await req('POST','',{...payload,turnstile:'bad'},null);assert.equal(bad.status,403);
+ assert.equal((await privateBucket.list()).objects.length,0);
+ const sent=await req('POST','',payload,null);assert.equal(sent.status,201,await sent.clone().text());const {id}=await sent.json();
+ const objects=(await privateBucket.list()).objects;assert.equal(objects.length,2);
+ assert.equal((await req('GET','?id='+id+'&file=receipt',null,null)).status,401);
+ const list=await req('GET');assert.equal(list.status,200,await list.clone().text());let item=(await list.json()).items[0];assert.equal(item.id,id);assert.equal(item.payState,'pending');
+ const rev=await req('PATCH','',{id,payState:'paid',adState:'approved',included:false,version:item.updated});assert.equal(rev.status,200,await rev.clone().text());
+ const receipt=await req('GET','?id='+id+'&file=receipt');assert.equal(receipt.status,200);assert.equal(receipt.headers.get('content-type'),'image/png');
+ for(let i=0;i<3;i++)assert.equal((await req('POST','',{...payload,turnstile:'bad'},null)).status,403);
+ assert.equal((await req('POST','',payload,null)).status,429);
+ const after=await (await dispatch('/monitor')).json();assert.ok(after.bytes>52);assert.equal(after.limite,9000000000);
+ assert.equal((await dispatch('/public-portal')).status,404);
+ assert.equal((await images.list()).objects.length,0);
+ assert.equal((await testBucket.get('fixture-only')).size,52);
+ console.log('CONFIRMADO workerd local: servicio nombrado, Durable Object, 3 R2 aislados, cuota, comprobante privado, revision, captcha simulado, limite de intentos y ruta publica rechazada.');
+}finally{await mf.dispose()}

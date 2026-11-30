@@ -1,0 +1,22 @@
+name: Integracion workerd local tres depositos
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['tests/runtime/portal-workerd.mjs','.github/workflows/qc-workerd-local.yml']
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar simulador oficial sin credenciales Cloudflare
+        run: npm install --prefix "$RUNNER_TEMP/qc-runtime" --no-save --package-lock=false wrangler@4.169.1
+      - name: Ejecutar prueba de integracion local
+        run: node tests/runtime/portal-workerd.mjs
