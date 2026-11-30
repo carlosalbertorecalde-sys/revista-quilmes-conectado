@@ -1,7 +1,7 @@
 name: Verificar portal comercial antes de publicar
 on:
   push:
-    branches: [release/portal-comercial-cerrado, release/contactos-integrados]
+    branches: [release/portal-comercial-cerrado, release/contactos-integrados, release/contactos-regla-definitiva]
   pull_request:
     branches: [main]
     paths: ['anunciantes*','functions/api/anunciantes.js','portal-control/**','admin.html']

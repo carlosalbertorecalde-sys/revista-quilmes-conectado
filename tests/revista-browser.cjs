@@ -17,7 +17,7 @@ function fixturePdf(){
  const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PUT,PATCH,OPTIONS','access-control-allow-headers':'*'};
  const logs=[];let r2Writes=0,r2Blocked=false;const r2Keys=new Set();
  const testPortal=process.env.QC_TEST_PORTAL==='1';let portalImage=null,portalSubmission=null;
- let portalItem={id:'12345678-1234-1234-1234-123456789012',business:'Comercio ficticio',person:'Persona de prueba',phone:'1155550000',address:'',edition:'2027-01',format:'full',payment:'receipt',adType:'image/png',receiptType:'image/png',payState:'pending',adState:'pending',included:false,updated:'fixture-v1'};
+ let portalItem={id:'12345678-1234-1234-1234-123456789012',business:'Comercio ficticio',person:'Persona de prueba',phone:'1155550000',address:'',edition:'2027-01',format:'full',payment:'receipt',adType:'image/png',receiptType:'image/png',contacts:{facebook:'Comercio.QC',whatsapp:'5491144440000',instagram:'comercio'},payState:'pending',adState:'pending',included:false,updated:'fixture-v1'};
 
  await ctx.route('**/*',async r=>{
   const req=r.request(),url=new URL(req.url());
@@ -103,7 +103,7 @@ function fixturePdf(){
   await merchant.goto(official+'/anunciantes.html');
   await merchant.locator('#person').fill('Persona ficticia');
   await merchant.locator('#business').fill('Comercio ficticio');
-  await merchant.locator('#phone').fill('1155550000');
+  await merchant.locator('#phone').fill('1155550000');await merchant.locator('#socialFacebook').fill('Comercio.QC');await merchant.locator('#socialWhatsApp').fill('5491144440000');await merchant.locator('#socialInstagram').fill('comercio');
   await merchant.locator('#edition').fill('2027-01');
   await merchant.locator('#format').selectOption('full');
   await merchant.locator('#ad').setInputFiles(file('publicidad.png',v));
@@ -111,7 +111,7 @@ function fixturePdf(){
   await merchant.locator('#consent').check();
   await merchant.locator('#send').click();
   await merchant.waitForFunction(()=>document.querySelector('#status').textContent.includes('Solicitud recibida'));
-  assert.equal(portalSubmission.business,'Comercio ficticio');assert.equal(portalSubmission.payment,'receipt');assert.equal(portalSubmission.consent,true);assert.equal(portalSubmission.ad.type,'image/png');assert.equal(portalSubmission.receipt.type,'image/png');
+  assert.equal(portalSubmission.business,'Comercio ficticio');assert.deepEqual(portalSubmission.contacts,{facebook:'Comercio.QC',whatsapp:'5491144440000',instagram:'comercio'});assert.equal(portalSubmission.payment,'receipt');assert.equal(portalSubmission.consent,true);assert.equal(portalSubmission.ad.type,'image/png');assert.equal(portalSubmission.receipt.type,'image/png');
   await merchant.close();
   const previous=JSON.stringify(draft),previousCommits=commits;
   await page.locator('#qaLoad').click();await page.waitForFunction(()=>document.querySelector('#qaList').textContent.includes('Comercio ficticio'));
