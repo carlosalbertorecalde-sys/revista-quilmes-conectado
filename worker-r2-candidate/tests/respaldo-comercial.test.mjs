@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ControlCarga} from './control.mjs';
-import {RespaldoComercial,claveRespaldo} from './respaldo-comercial.mjs';
+import {ControlCarga} from '../src/control.mjs';
+import {RespaldoComercial,claveRespaldo} from '../src/respaldo-comercial.mjs';
 import {verificarCopia} from '../../portal-control/respaldo-registros.mjs';
 const day=new Date('2026-11-30T10:00:00Z'),id='11111111-1111-4111-8111-111111111111';
 const key='solicitudes/v2/registros/'+id,meta={id,person:'Ficticio',business:'Prueba',phone:'0000000',address:'',edition:'2026-12',format:'half',payment:'promo',adType:'image/png',receiptType:'',payState:'free',adState:'approved',included:'false',created:day.toISOString(),updated:day.toISOString()};
