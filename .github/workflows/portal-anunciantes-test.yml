@@ -24,3 +24,17 @@ jobs:
           node-version: '22'
       - run: node --check anunciantes.js && node --check anunciantes-admin.js && node --check functions/api/anunciantes.js
       - run: node --test tests/anunciantes.test.mjs
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: QC_TEST_PORTAL=1 QC_TEST_R2=1 node tests/revista-browser.cjs

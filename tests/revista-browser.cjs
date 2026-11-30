@@ -16,8 +16,20 @@ function fixturePdf(){
  let head='fixture-head',current={_pages:2,_layouts:{1:1}},draft={_pages:8,_layouts:{1:1,2:2},1:{name:'Existing',image:'anuncios/existing.webp'},7:{name:'Keep',image:'anuncios/keep.webp'}},draftSha='draft-start',tree=null,commits=0,writes=0,conflict=false,failReload=false,reloadFailed=false;
  const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PUT,PATCH,OPTIONS','access-control-allow-headers':'*'};
  const logs=[];let r2Writes=0,r2Blocked=false;const r2Keys=new Set();
+ const testPortal=process.env.QC_TEST_PORTAL==='1';let portalImage=null,portalSubmission=null;
+ let portalItem={id:'12345678-1234-1234-1234-123456789012',business:'Comercio ficticio',person:'Persona de prueba',phone:'1155550000',address:'',edition:'2027-01',format:'full',payment:'receipt',adType:'image/png',receiptType:'image/png',payState:'pending',adState:'pending',included:false,updated:'fixture-v1'};
+
  await ctx.route('**/*',async r=>{
   const req=r.request(),url=new URL(req.url());
+  if(testPortal&&url.origin==='https://challenges.cloudflare.com')return r.fulfill({contentType:'application/javascript',body:"window.turnstile={render:(el,opts)=>{opts.callback('fixture-turnstile');return 1},reset:()=>{}};"});
+  if(testPortal&&url.origin===official&&url.pathname==='/api/anunciantes'){
+   if(url.searchParams.get('config')==='1')return r.fulfill({json:{sitekey:'fixture-only'}});
+   if(req.method()==='POST'){portalSubmission=req.postDataJSON();return r.fulfill({status:201,json:{ok:true,id:portalItem.id}});}
+   assert.equal(req.headers().authorization,'Bearer fixture-only');
+   if(req.method()==='PATCH'){const d=req.postDataJSON();assert.equal(d.version,portalItem.updated);portalItem={...portalItem,payState:d.payState,adState:d.adState,included:d.included,updated:'fixture-v2'};return r.fulfill({json:{ok:true,item:portalItem}});}
+   if(url.searchParams.get('file')==='ad'){assert.equal(url.searchParams.get('ready'),'1');assert.equal(portalItem.payState,'paid');assert.equal(portalItem.adState,'approved');return r.fulfill({contentType:'image/png',body:portalImage});}
+   return r.fulfill({json:{items:[portalItem],cursor:null}});
+  }
   if(req.url().startsWith(api)){
    if(req.method()==='OPTIONS')return r.fulfill({status:204,headers:cors});
    if(req.headers().authorization!=='Bearer fixture-only')throw Error('Unexpected credential');
@@ -59,7 +71,7 @@ function fixturePdf(){
   if(url.origin===official||url.origin==='https://preview.invalid'){
    const rel=decodeURIComponent(url.pathname).replace(/^\//,'')||'index.html';
    const f=path.resolve(root,rel);
-   if(f.startsWith(root+path.sep)&&fs.existsSync(f)&&fs.statSync(f).isFile()){const ext=path.extname(f),types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json'};if(rel==='admin.html'){const html=fs.readFileSync(f,'utf8').replace(/const QC_R2=(?:false|true),/,'const QC_R2='+r2Mode+',');return r.fulfill({body:html,contentType:'text/html'});}return r.fulfill({path:f,contentType:types[ext]||'application/octet-stream'});}
+   if(f.startsWith(root+path.sep)&&fs.existsSync(f)&&fs.statSync(f).isFile()){const ext=path.extname(f),types={'.css':'text/css','.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json'};if(rel==='admin.html'){const html=fs.readFileSync(f,'utf8').replace(/const QC_R2=(?:false|true),/,'const QC_R2='+r2Mode+',');return r.fulfill({body:html,contentType:'text/html'});}return r.fulfill({path:f,contentType:types[ext]||'application/octet-stream'});}
    return r.fulfill({status:404,body:'fixture not found'});
   }
   return r.abort('blockedbyclient');
@@ -74,6 +86,35 @@ function fixturePdf(){
  const makePng=async(w,h)=>Buffer.from(await page.evaluate(([w,h])=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#10549a';x.fillRect(0,0,w,h);return c.toDataURL('image/png').split(',')[1];},[w,h]),'base64');
  const h=await makePng(240,100),v=await makePng(100,240);
  const file=(name,buffer)=>({name,mimeType:'image/png',buffer});
+ if(testPortal){
+  portalImage=v;
+  const merchant=await ctx.newPage();
+  await merchant.goto(official+'/anunciantes.html');
+  await merchant.locator('#person').fill('Persona ficticia');
+  await merchant.locator('#business').fill('Comercio ficticio');
+  await merchant.locator('#phone').fill('1155550000');
+  await merchant.locator('#edition').fill('2027-01');
+  await merchant.locator('#format').selectOption('full');
+  await merchant.locator('#ad').setInputFiles(file('publicidad.png',v));
+  await merchant.locator('#receipt').setInputFiles(file('comprobante.png',h));
+  await merchant.locator('#consent').check();
+  await merchant.locator('#send').click();
+  await merchant.waitForFunction(()=>document.querySelector('#status').textContent.includes('Solicitud recibida'));
+  assert.equal(portalSubmission.business,'Comercio ficticio');assert.equal(portalSubmission.payment,'receipt');assert.equal(portalSubmission.consent,true);assert.equal(portalSubmission.ad.type,'image/png');assert.equal(portalSubmission.receipt.type,'image/png');
+  await merchant.close();
+  const previous=JSON.stringify(draft),previousCommits=commits;
+  await page.locator('#qaLoad').click();await page.waitForFunction(()=>document.querySelector('#qaList').textContent.includes('Comercio ficticio'));
+  assert.equal(await page.getByRole('button',{name:'Preparar para el borrador'}).count(),0);
+  await page.locator('#qaList select').nth(0).selectOption('paid');
+  await page.locator('#qaList select').nth(1).selectOption('approved');
+  await page.getByRole('button',{name:'Guardar revisión'}).click();
+  await page.getByRole('button',{name:'Preparar para el borrador'}).click();
+  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled&&document.querySelector('#smartCount').textContent.startsWith('1 de'));
+  assert.equal(await page.locator('#smartDialog').isVisible(),true);assert.equal(JSON.stringify(draft),previous);assert.equal(commits,previousCommits);
+  await page.locator('#smartClose').click();
+  console.log('OK: portal móvil, formulario y comprobante, revisión, integración de publicidad con borrador sin publicar');
+ }
+
  assert.equal(await page.locator('#batch,#multi,#queue').count(),0);assert.equal(await page.getByText('Cargar varias imágenes (hasta 30)',{exact:true}).count(),0);console.log('OK: obsolete 30-image upload removed');
  assert.equal(await page.locator('#manualDetails').evaluate(e=>e.open),false);assert.equal(await page.locator('#pages').isVisible(),false);
  const chooserPromise=page.waitForEvent('filechooser');await page.locator('#smartOpen').click();const directChooser=await chooserPromise;assert.equal(directChooser.isMultiple(),true);
