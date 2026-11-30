@@ -1,0 +1,26 @@
+name: Portal anunciantes pruebas aisladas
+on:
+  push:
+    branches: [feature/portal-anunciantes-privado]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'anunciantes*'
+      - 'functions/api/anunciantes.js'
+      - 'tests/anunciantes.test.mjs'
+      - 'admin.html'
+permissions:
+  contents: read
+jobs:
+  portal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check anunciantes.js && node --check anunciantes-admin.js && node --check functions/api/anunciantes.js
+      - run: node --test tests/anunciantes.test.mjs
