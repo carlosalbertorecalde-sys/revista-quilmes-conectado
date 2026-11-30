@@ -11,6 +11,7 @@ export function depositoControlado(service){
   return d.value;
  }
  return {
+  async intento(tipo,id){const allowed=await call('rate',{tipo,id});if(allowed!==true)throw Error('Control de intentos no confirmado');return true},
   async put(key,value,options){return call('put',{key,value,options})},
   async list(options){return call('list',{options})},
   async get(key){

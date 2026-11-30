@@ -1,0 +1,16 @@
+name: Pruebas antiabuso portal candidato
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['portal-control/antiabuso.mjs','tests/antiabuso.test.mjs','.github/workflows/qc-antiabuso-tests.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2-candidate/tests/*.test.mjs tests/anunciantes.test.mjs tests/puente-portal.test.mjs tests/cuota-compartida.test.mjs tests/antiabuso.test.mjs

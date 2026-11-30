@@ -1,3 +1,4 @@
+import {reservarIntento} from "../../portal-control/antiabuso.mjs";
 import { leerEdicionesSeguras } from "./limpieza-automatica.mjs";
 import { diagnosticoLectura } from "./diagnostico-lectura.mjs";
 import { puentePortal } from "../../portal-control/puente.mjs";
@@ -9,7 +10,7 @@ import { autorizarGithub } from "./github-oidc.mjs";
 import { confirmarEdicion, clienteGit } from "./confirmacion.mjs";
 export class CuotaQC {
   constructor(ctx,env){
-    this.env=env;this.bucket=new PresupuestoR2(ctx.storage,env.QC_IMAGENES);
+    this.env=env;this.store=ctx.storage;this.bucket=new PresupuestoR2(ctx.storage,env.QC_IMAGENES);
     const shared=env.QC_CUOTA_CONJUNTA_READY==="1";
     if(shared&&(!env.QC_ADVERTISERS||!env.QC_R2_PRUEBAS))throw Error("Inventario conjunto incompleto");
     const bounded=b=>({list:async o=>{await this.bucket.usar("A");return b.list(o)},get:async k=>{await this.bucket.usar("B");return b.get(k)},put:async(k,v,o)=>b.put(k,v,o)});
@@ -21,6 +22,13 @@ export class CuotaQC {
     try{
       const path=new URL(request.url).pathname;
       if(path.startsWith("/portal/")&&this.portal&&this.env.QC_PORTAL_INTERNO==="1"){
+        if(path==="/portal/rate"){
+          if(request.method!=="POST")return new Response(null,{status:405});
+          const raw=await request.text();if(raw.length>512)return new Response(null,{status:413});
+          const d=JSON.parse(raw);
+          const allowed=await this.control.serial(()=>reservarIntento(this.store,d.tipo,d.id));
+          return Response.json({ok:allowed,value:allowed},{status:allowed?200:429});
+        }
         const url=new URL(request.url);url.pathname=path.slice(7);
         return this.portal(new Request(url,request));
       }
