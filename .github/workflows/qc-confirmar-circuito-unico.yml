@@ -16,7 +16,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error,hashlib,time
-          sha="797bd75270c141ef162bbe43853d2aaeae268a65"
+          sha="55061f40e46998048204ca0e45ccb8fa623fddad"
           base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
           def get(url,token=None):
               h={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache","Pragma":"no-cache"}
@@ -40,9 +40,9 @@ jobs:
               t,c=get(source+src)
               print(path,"HTTP",s,"fuente",t,"coincide",b==c,"bytes",len(b),len(c),"campos",[x.decode() for x in [b"socialFacebook",b"socialWhatsApp",b"socialInstagram",b"qc-contact-layer"] if x in b],flush=True)
               assert s==200 and t==200 and b==c
-          for path,expected in [("/api/anunciantes?config=1",503),("/api/anunciantes",401)]:
+          for path,expected in [("/api/anunciantes?config=1",503),("/api/anunciantes",401),("/api/anunciantes?ledger=1",401),("/api/anunciantes?ledger=1&config=1",503),("/api/anunciantes?ledger=1&file=receipt",503),("/api/anunciantes?bulk=1",503)]:
               s,_=get(host+path)
               print(path,s,flush=True)
               assert s==expected
-          print("CONFIRMADO: circuito único publicado, código exacto y portal comercial cerrado.",flush=True)
+          print("CONFIRMADO: circuito publicado, consulta ledger protegida y portal comercial cerrado.",flush=True)
           PY
