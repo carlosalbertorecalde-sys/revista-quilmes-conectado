@@ -39,3 +39,34 @@ test('redes públicas explícitas se conservan sin publicar el teléfono privado
 test('consulta masiva privada, sin datos administrativos, paginada y marcado por lotes con versión',async()=>{const s=setup();for(let i=0;i<501;i++){const id=crypto.randomUUID();await s.env.QC_ADVERTISERS.put('solicitudes/v2/registros/'+id,JSON.stringify({revision:crypto.randomUUID()}),{customMetadata:{id,business:'Comercio '+i,person:'Privado',phone:'1234567',address:'Privado',edition:'2027-01',format:'full',payState:'paid',adState:'approved',included:'false',updated:'2026-11-30T00:00:00.000Z',created:'2026-11-30T00:00:00.000Z',public_instagram:'comercio'}})}assert.equal((await s.request('GET','?bulk=1',null,null)).status,401);let first=await (await s.request('GET','?bulk=1')).json();assert.equal(first.items.length,500);assert.ok(first.cursor);assert.ok(!('phone' in first.items[0])&&!('person' in first.items[0]));assert.equal(first.items[0].contacts.instagram,'comercio');assert.equal((await (await s.request('GET','?bulk=1&cursor='+first.cursor)).json()).items.length,1);const items=first.items.slice(0,20).map(x=>({id:x.id,version:x.updated,payState:x.payState}));assert.equal((await s.request('PATCH','?bulk=1',{items},null)).status,401);assert.equal((await s.request('PATCH','?bulk=1',{items:[...items,items[0]]})).status,400);const result=await (await s.request('PATCH','?bulk=1',{items})).json();assert.equal(result.results.filter(x=>x.ok).length,20);const again=await (await s.request('PATCH','?bulk=1',{items})).json();assert.equal(again.results.filter(x=>x.ok).length,0);assert.equal((await (await s.request('GET','?bulk=1')).json()).items.filter(x=>x.included).length,20);s.env.QC_ADVERTISERS_ENABLED='0';s.env.QC_ADVERTISERS_ADMIN_READONLY='1';assert.equal((await s.request('GET','?bulk=1')).status,503);assert.equal((await s.request('PATCH','?bulk=1',{items})).status,503)});
 
 test('el marcado masivo no aprueba ni cambia pagos pendientes',async()=>{const s=setup();const {id}=await (await s.request('POST','',s.payload,null)).json();const item=(await (await s.request()).json()).items[0];const d=await (await s.request('PATCH','?bulk=1',{items:[{id,version:item.updated,payState:'paid'}]})).json();assert.deepEqual(d.results,[{id,ok:false,status:409}]);const stored=(await (await s.request()).json()).items[0];assert.equal(stored.payState,'pending');assert.equal(stored.adState,'pending');assert.equal(stored.included,false)});
+
+test('balance consulta exclusivamente metadatos mínimos con recepción cerrada y paginación',async()=>{
+ const s=setup();
+ for(let i=0;i<501;i++){
+  const id=crypto.randomUUID();
+  await s.env.QC_ADVERTISERS.put('solicitudes/v2/registros/'+id,JSON.stringify({revision:crypto.randomUUID()}),{customMetadata:{id,business:'Fixture '+i,person:'Privado',phone:'1234567',address:'Privado',edition:'2027-01',format:'full',payState:'paid',adState:'approved',included:'false',updated:'2026-11-30T00:00:00.000Z',created:'2026-11-30T00:00:00.000Z',public_instagram:'fixture'}});
+ }
+ s.env.QC_ADVERTISERS_ENABLED='0';s.env.QC_ADVERTISERS_ADMIN_READONLY='1';
+ const before=[...s.map.entries()];
+ assert.equal((await s.request('GET','?ledger=1',null,null)).status,401);
+ assert.equal((await s.request('GET','?ledger=1',null,'Bearer github_pat_other_user')).status,403);
+ const first=await (await s.request('GET','?ledger=1')).json();
+ assert.equal(first.items.length,500);assert.ok(first.cursor);
+ assert.deepEqual(Object.keys(first.items[0]).sort(),['id','business','edition','format','payState','adState','included','updated'].sort());
+ const last=await (await s.request('GET','?ledger=1&cursor='+first.cursor)).json();
+ assert.equal(last.items.length,1);assert.equal(last.cursor,null);
+ assert.equal(new Set([...first.items,...last.items].map(x=>x.id)).size,501);
+ for(const params of ['?ledger=1&file=receipt','?ledger=1&config=1','?ledger=1&bulk=1','?ledger=1&ledger=1','?ledger=1&ledger=0','?ledger=1&cursor=','?ledger=1&cursor=1&cursor=2','?ledger=0']){
+  assert.equal((await s.request('GET',params)).status,503);
+ }
+ assert.equal((await s.request('PATCH','?ledger=1',{})).status,503);
+ assert.equal((await s.request('POST','?ledger=1',s.payload,null)).status,503);
+ assert.equal((await s.request('GET','?bulk=1')).status,503);
+ assert.equal((await s.request('GET','?config=1',null,null)).status,503);
+ assert.deepEqual([...s.map.entries()],before);
+ s.env.QC_ADVERTISERS_ENABLED='1';
+ assert.equal((await s.request('PATCH','?ledger=1&bulk=1',{})).status,400);
+ assert.equal((await s.request('POST','?ledger=1',s.payload,null)).status,400);
+ assert.equal((await s.request('GET','?ledger=1&config=1',null,null)).status,400);
+ assert.deepEqual([...s.map.entries()],before);
+});

@@ -35,11 +35,37 @@ async function bulkList(env,url){
  cursor=result.truncated?result.cursor:undefined;if(!cursor)break;
  }return json({items,cursor:cursor||null})
 }
+// Ledger read route intentionally omits contact fields and private attachments.
+function ledgerQuery(url){
+ const entries=[...url.searchParams.entries()];
+ return entries.filter(([k])=>k==='ledger').length===1 && url.searchParams.get('ledger')==='1' &&
+   entries.every(([k,v])=>k==='ledger'||(k==='cursor'&&v.length>0&&v.length<=4096)) &&
+   entries.filter(([k])=>k==='cursor').length<=1;
+}
+async function ledgerList(env,url){
+ let cursor=url.searchParams.get('cursor')||undefined;
+ const seen=new Set(cursor?[cursor]:[]),items=[];
+ for(let page=0;page<20;page++){
+  const result=await env.deposito.list({prefix:PREFIX,limit:25,include:['customMetadata'],...(cursor?{cursor}:{})});
+  if(!Array.isArray(result.objects)||result.objects.length>25||typeof result.truncated!=='boolean')fail(503,'Listado no confirmado.');
+  for(const o of result.objects){
+   const r=publicRecord(o.customMetadata);
+   if(!r)fail(503,'Registro administrativo inválido.');
+   const {id,business,edition,format,payState,adState,included,updated}=r;
+   items.push({id,business,edition,format,payState,adState,included,updated});
+  }
+  if(!result.truncated)return json({items,cursor:null});
+  cursor=result.cursor;
+  if(typeof cursor!=='string'||!cursor||cursor.length>4096||seen.has(cursor))fail(503,'Paginación no confirmada.');
+  seen.add(cursor);
+ }
+ return json({items,cursor});
+}
 async function bulkMark(request,env){
  sameOrigin(request);const d=await readJson(request,8192);
  if(!Array.isArray(d?.items)||!d.items.length||d.items.length>20||d.items.some(x=>!idOk(x?.id)||typeof x.version!=='string'||!['paid','free'].includes(x.payState))||new Set(d.items.map(x=>x.id)).size!==d.items.length)fail(400,'Lote de incorporaciones inválido.');
  const results=[];for(const x of d.items){try{await updateRecord({id:x.id,version:x.version,payState:x.payState,adState:'approved',included:true},env,true);results.push({id:x.id,ok:true})}catch(e){results.push({id:x.id,ok:false,status:e.status||503})}}return json({results})
 }
 
-export async function handle(request,env,fetcher=(url,init)=>globalThis.fetch(url,init)){let stage='QC-P1';try{const url=new URL(request.url);const open=env.QC_ADVERTISERS_ENABLED==='1';const readonly=env.QC_ADVERTISERS_ENABLED==='0'&&env.QC_ADVERTISERS_ADMIN_READONLY==='1'&&request.method==='GET'&&!url.search;if(!configured(env,request)||(!open&&!readonly))return json({error:'Portal aún no habilitado.'},503);env={...env,deposito:depositoControlado(env.QC_ADVERTISERS_CONTROL)};if(request.method==='GET'&&url.searchParams.get('config')==='1')return json({sitekey:env.QC_TURNSTILE_SITE_KEY});if(request.method==='POST')return await submit(request,env,fetcher);if(!['GET','PATCH'].includes(request.method))return json({error:'Método no permitido.'},405);stage='QC-P2';await env.deposito.intento('admin',await identidadOrigen(request,env.QC_PORTAL_RATE_SECRET));stage='QC-P3';await admin(request,fetcher);stage='QC-P4';if(request.method==='PATCH')return url.searchParams.get('bulk')==='1'?await bulkMark(request,env):await update(request,env);if(url.searchParams.get('bulk')==='1'&&!url.searchParams.has('file'))return await bulkList(env,url);return url.searchParams.has('file')?await download(env,url):await list(env,url)}catch(e){return json({error:e.status?e.message:'No se pudo completar la operación ('+stage+'). Volvé a intentarlo.'},e.status||503)}}
+export async function handle(request,env,fetcher=(url,init)=>globalThis.fetch(url,init)){let stage='QC-P1';try{const url=new URL(request.url);const open=env.QC_ADVERTISERS_ENABLED==='1';const readonly=env.QC_ADVERTISERS_ENABLED==='0'&&env.QC_ADVERTISERS_ADMIN_READONLY==='1'&&request.method==='GET'&&(!url.search||ledgerQuery(url));if(!configured(env,request)||(!open&&!readonly))return json({error:'Portal aún no habilitado.'},503);env={...env,deposito:depositoControlado(env.QC_ADVERTISERS_CONTROL)};if(url.searchParams.has('ledger')&&(request.method!=='GET'||!ledgerQuery(url)))fail(400,'Consulta inválida.');if(request.method==='GET'&&url.searchParams.get('config')==='1')return json({sitekey:env.QC_TURNSTILE_SITE_KEY});if(request.method==='POST')return await submit(request,env,fetcher);if(!['GET','PATCH'].includes(request.method))return json({error:'Método no permitido.'},405);stage='QC-P2';await env.deposito.intento('admin',await identidadOrigen(request,env.QC_PORTAL_RATE_SECRET));stage='QC-P3';await admin(request,fetcher);stage='QC-P4';if(request.method==='GET'&&url.searchParams.has('ledger')){if(!ledgerQuery(url))fail(400,'Consulta inválida.');return await ledgerList(env,url)}if(request.method==='PATCH')return url.searchParams.get('bulk')==='1'?await bulkMark(request,env):await update(request,env);if(url.searchParams.get('bulk')==='1'&&!url.searchParams.has('file'))return await bulkList(env,url);return url.searchParams.has('file')?await download(env,url):await list(env,url)}catch(e){return json({error:e.status?e.message:'No se pudo completar la operación ('+stage+'). Volvé a intentarlo.'},e.status||503)}}
 export function onRequest(context){return handle(context.request,context.env)}
