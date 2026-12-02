@@ -18,6 +18,7 @@ jobs:
           CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
           CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
           MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+          CF_R2_READ: ${{ secrets.QC_CF_R2_READ_TOKEN }}
           GH_READ: ${{ github.token }}
         run: |
           python3 - <<'PY'
@@ -81,10 +82,21 @@ jobs:
               assert req(live+"/portal/put",method="POST",payload={})[0]==404
               print("OK: controlador conjunto, cuota 9 GB y rutas internas protegidas.",flush=True)
           def check_bucket():
-              t=os.environ["CF_WORKER"]
-              assert api(bucket+"/domains/managed",t).get("enabled") is False,"Managed public domain"
-              assert api(bucket+"/domains/custom",t).get("domains")==[],"Custom public domain"
-              rules=api(bucket+"/lifecycle",t)["rules"]
+              def read_bucket(suffix):
+                  for label in ("CF_WORKER","CF_PAGES","CF_R2_READ"):
+                      token=os.environ.get(label)
+                      if not token:continue
+                      status,raw=req(bucket+suffix,token)
+                      print("R2",suffix,label,"HTTP",status,flush=True)
+                      if status in (401,403):continue
+                      if status!=200:raise RuntimeError("R2 "+suffix+" HTTP "+str(status))
+                      d=json.loads(raw)
+                      assert d.get("success") is True,"R2 response unconfirmed"
+                      return d["result"]
+                  raise RuntimeError("R2 read permission missing: "+suffix)
+              assert read_bucket("/domains/managed").get("enabled") is False,"Managed public domain"
+              assert read_bucket("/domains/custom").get("domains")==[],"Custom public domain"
+              rules=read_bucket("/lifecycle")["rules"]
               deletion=[r for r in rules if r.get("enabled") and r.get("deleteObjectsTransition")]
               assert deletion==[{"id":"qc-adjuntos-60-dias","enabled":True,"conditions":{"prefix":"solicitudes/v2/adjuntos/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":5184000}}}],"Retention rule not confirmed"
               print("OK: deposito privado y vencimiento exclusivo de adjuntos a 60 dias.",flush=True)
