@@ -41,7 +41,7 @@ jobs:
               try:
                   with op.open(urllib.request.Request(url,method=method,headers=h,data=json.dumps(payload).encode() if payload is not None else None),timeout=20) as r:
                       return r.status,r.read()
-              except urllib.error.HTTPError as e:return e.code,b""
+              except urllib.error.HTTPError as e:return e.code,e.read(4096)
           def api(url,token,method="GET",payload=None):
               status,raw=req(url,token,method,payload)
               if status not in (200,201,202):raise RuntimeError("Cloudflare "+method+" HTTP "+str(status))
@@ -112,7 +112,12 @@ jobs:
               assert req(u+"?ledger=1")[0]==401,"Anonymous ledger"
               if opened:
                   assert req(u+"?file=receipt")[0]==401,"Anonymous attachments"
-                  assert req(u,method="POST",payload={},headers={"Origin":"https://example.invalid"})[0]==403,"Cross-origin submission"
+                  code,raw=req(u,method="POST",payload={},headers={"Origin":"https://example.invalid","User-Agent":"Mozilla/5.0"})
+                  print("Prueba origen externo HTTP",code,flush=True)
+                  assert code==403,"Cross-origin submission"
+                  # Require the actual application rejection, not an unrelated proxy error.
+                  # HTTPError bodies are bounded and never printed.
+                  assert json.loads(raw).get("error")=="Origen no autorizado.","Cross-origin response not confirmed"
               return True
           def switch(value):
               api(pages,os.environ["CF_PAGES"],"PATCH",{"deployment_configs":{"production":{"env_vars":{"QC_ADVERTISERS_ENABLED":{"type":"plain_text","value":value}}}}})
@@ -145,7 +150,14 @@ jobs:
               assert public_check(True),"Previously enabled config but public endpoint not verified; no change"
               print("CONFIRMADO: portal ya abierto, seguridad y cuotas verificadas.",flush=True)
               raise SystemExit(0)
-          assert public_check(False),"Unexpected initial public endpoint status"
+          # A previous activation left the live deployment open but the saved setting closed.
+          # Reconcile only if the exact deployed commit already passes every public safety probe.
+          live_open=public_check(True)
+          if live_open:
+              assert p["canonical_deployment"]["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="1","Live deployment flag not verified"
+              print("OK: despliegue activo abierto y seguro; solo falta sincronizar el interruptor persistente.",flush=True)
+          else:
+              assert public_check(False),"Unexpected initial public endpoint status"
           assert head()==expected and project()["canonical_deployment"]["id"]==before_id,"Concurrent deployment"
           print("Precondiciones aprobadas; cambiar unicamente QC_ADVERTISERS_ENABLED a 1.",flush=True)
           try:
