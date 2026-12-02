@@ -21,7 +21,7 @@ function fixturePdf(){
 
  await ctx.route('**/*',async r=>{
   const req=r.request(),url=new URL(req.url());
-  if(testPortal&&url.origin==='https://challenges.cloudflare.com')return r.fulfill({contentType:'application/javascript',body:"window.turnstile={render:(el,opts)=>{opts.callback('fixture-turnstile');return 1},reset:()=>{}};"});
+  if(testPortal&&url.origin==='https://challenges.cloudflare.com')return r.fulfill({contentType:'application/javascript',body:"window.turnstile={opts:null,render:(el,opts)=>{window.turnstile.opts=opts;return 1},reset:()=>{},execute:()=>window.turnstile.opts.callback('fixture-turnstile')};"});
   if(testPortal&&url.origin===official&&url.pathname==='/api/anunciantes'){
    if(url.searchParams.get('config')==='1')return r.fulfill({json:{sitekey:'fixture-only'}});
    if(req.method()==='POST'){portalSubmission=req.postDataJSON();return r.fulfill({status:201,json:{ok:true,id:portalItem.id}});}
