@@ -1,0 +1,44 @@
+name: QC-006 — verificar publicación envío manual
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc006-verificar-envio-manual.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verificar despliegue público y protecciones sin modificar datos
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/pages/projects/revista-quilmes-conectado"
+          host="https://revista-quilmes-conectado.pages.dev"
+          expected="e4d9dbfe5bb4ce8bccfe135a3824412ef974739f"
+          def get(url,token=None):
+              h={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache"}
+              if token:h["Authorization"]="Bearer "+token
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=h),timeout=20) as r:return r.status,r.read()
+              except urllib.error.HTTPError as e:return e.code,b""
+          status,raw=get(base,os.environ["CF_PAGES"])
+          assert status==200
+          p=json.loads(raw)["result"]
+          dep=p["canonical_deployment"]
+          sha=dep["deployment_trigger"]["metadata"]["commit_hash"]
+          print("Produccion:",sha,dep["latest_stage"]["status"],flush=True)
+          assert p["deployment_configs"]["production"]["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="1"
+          assert sha==expected and dep["latest_stage"]["status"]=="success","Despliegue todavia no confirmado"
+          for path,source in [("/anunciantes","anunciantes.html"),("/anunciantes.js?v=envio-manual-1","anunciantes.js")]:
+              a,b=get(host+path)
+              c,d=get("https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/"+expected+"/"+source)
+              assert a==200 and c==200 and b==d,"Archivo publicado no coincide"
+              print(source,"publicado y verificado",flush=True)
+          assert get(host+"/api/anunciantes?config=1")[0]==200
+          assert get(host+"/api/anunciantes")[0]==401
+          print("CONFIRMADO: formulario de envio manual publicado, portal abierto y administracion protegida.",flush=True)
+          PY
