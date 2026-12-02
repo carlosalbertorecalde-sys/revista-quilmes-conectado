@@ -15,7 +15,7 @@ function fixturePdf(){
  const ctx=await browser.newContext({viewport:{width:412,height:870},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  let head='fixture-head',current={_pages:2,_layouts:{1:1}},draft={_pages:8,_layouts:{1:1,2:2},1:{name:'Existing',image:'anuncios/existing.webp'},7:{name:'Keep',image:'anuncios/keep.webp'}},draftSha='draft-start',tree=null,commits=0,writes=0,conflict=false,failReload=false,reloadFailed=false;
  const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PUT,PATCH,OPTIONS','access-control-allow-headers':'*'};
- const logs=[];let r2Writes=0,r2Blocked=false;const r2Keys=new Set();
+ const logs=[];let r2Writes=0,r2Blocked=false,r2InterruptAfter=null;const r2Keys=new Set();
  const testPortal=process.env.QC_TEST_PORTAL==='1';let portalImage=null,portalSubmission=null;
  let portalItem={id:'12345678-1234-1234-1234-123456789012',business:'Comercio ficticio',person:'Persona de prueba',phone:'1155550000',address:'',edition:'2027-01',format:'full',payment:'receipt',adType:'image/png',receiptType:'image/png',contacts:{facebook:'Comercio.QC',whatsapp:'5491144440000',instagram:'comercio'},payState:'pending',adState:'pending',included:false,updated:'fixture-v1'};
 
@@ -57,6 +57,7 @@ function fixturePdf(){
    let out,status=200;
    if(p==='/api/carga'&&method==='POST'){
     assert.equal(req.headers()['content-type'],'image/webp');
+    if(r2InterruptAfter!==null&&r2Writes===r2InterruptAfter){r2InterruptAfter=null;return r.abort('failed');}
     if(r2Blocked){status=507;out={ok:false};}
     else{const key='qc/00000000-0000-4000-8000-'+String(++r2Writes).padStart(12,'0')+'.webp';r2Keys.add(key);assert.ok(req.postDataBuffer().length>=12);out={ok:true,key};status=201;}
    }else if(p==='/api/vista'&&method==='POST'){
@@ -249,6 +250,21 @@ function fixturePdf(){
   r2Blocked=true;await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles([file('quota-blocked.png',v)]);await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('9 GB'));assert.equal(JSON.stringify(draft),before);assert.equal(commits,beforeCommits);assert.equal(r2Writes,beforeWrites);r2Blocked=false;
   await page.locator('#smartClose').click();
   console.log('OK: R2 mock upload, signed draft preview, atomic confirmation, 9 GB rejection without GitHub fallback');
+  const recoveryBefore=JSON.stringify(draft),recoveryWrites=r2Writes;
+  r2InterruptAfter=r2Writes+1;
+  await page.locator('#smartOpen').click();
+  await page.locator('#smartFiles').setInputFiles([file('recovery-one.png',h),file('recovery-two.png',h)]);
+  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);
+  await page.locator('#smartSave').click();
+  await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Etapa: subir imagen 2 de 2'),{},{timeout:30000});
+  assert.equal(JSON.stringify(draft),recoveryBefore);assert.equal(r2Writes,recoveryWrites+1);
+  assert.match(await page.locator('#smartStatus').innerText(),/Imágenes confirmadas: 1 de 2/);
+  await page.locator('#smartSave').click();
+  await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 2 imágenes'),{},{timeout:30000});
+  assert.equal(r2Writes,recoveryWrites+2);
+  assert.equal(Object.values(draft).filter(x=>x?.name==='recovery-one'||x?.name==='recovery-two').length,2);
+  await page.locator('#smartClose').click();
+  console.log('OK: interruption on second upload, confirmed image reused on retry, atomic draft');
  }
  if(testPortal){
   const name='QC_PUBLICIDAD_'+portalItem.id+'.png',hash=require('node:crypto').createHash('sha256').update(v).digest('hex');
