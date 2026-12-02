@@ -19,20 +19,22 @@ function safeFileName(business,id,mime){const ext={'image/jpeg':'jpg','image/png
 async function file(item,kind,onlyReady=false){const r=await api('?id='+encodeURIComponent(item.id)+'&file='+kind+(onlyReady?'&ready=1':''));const blob=await r.blob();return new File([blob],safeFileName(kind==='ad'?item.business:'comprobante',item.id,blob.type),{type:blob.type})}
 function closeAttachment(){
  attachmentGeneration++;if(attachmentCleanup){attachmentCleanup();attachmentCleanup=null}
- if(attachmentDialog){attachmentDialog.remove();attachmentDialog=null}
+ if(attachmentDialog){for(const img of attachmentDialog.querySelectorAll('img'))img.removeAttribute('src');attachmentDialog.remove();attachmentDialog=null}
 }
-async function viewAttachment(item,kind){
+async function viewAttachment(item,kind,container){
  closeAttachment();
  const generation=attachmentGeneration;
- const f=await file(item,kind);
- if(generation!==attachmentGeneration)return;
- if(!f.size||f.size>(kind==='ad'?4000000:3000000))throw Error('Tamaño de archivo inválido.');
- const dialog=node('dialog');dialog.setAttribute('aria-label',kind==='ad'?'Publicidad privada':'Comprobante privado');dialog.style.cssText='width:min(94vw,680px);max-height:90vh;overflow:auto;border:1px solid #b4c9bd;border-radius:12px;padding:16px;color:#193e2e;background:white';
+ const dialog=node('div');dialog.className='qcPrivateAttachment';dialog.setAttribute('role','region');dialog.setAttribute('aria-label',kind==='ad'?'Publicidad privada':'Comprobante privado');dialog.style.cssText='display:block;position:relative;min-height:180px;width:100%;box-sizing:border-box;border:1px solid #b4c9bd;border-radius:12px;padding:12px;margin:12px 0;background:#fff;color:#193e2e;overflow-wrap:anywhere';
  const heading=node('h3',kind==='ad'?'Publicidad recibida':'Comprobante privado');heading.style.marginTop='0';
- const info=node('p','Archivo original · '+Math.ceil(f.size/1024)+' KB');const content=node('div');const close=node('button','Cerrar');close.type='button';close.onclick=closeAttachment;
+ const info=node('p','Cargando archivo privado…');const content=node('div');content.style.cssText='display:block;width:100%;min-height:100px;background:#f4f7f5';const close=node('button','Cerrar');close.type='button';close.onclick=closeAttachment;
  const feedback=node('p');feedback.setAttribute('role','status');
- dialog.append(heading,info,close,content,feedback);
- attachmentDialog=dialog;document.body.append(dialog);dialog.addEventListener('cancel',e=>{e.preventDefault();closeAttachment()});
+ dialog.append(heading,info,content,feedback,close);
+ attachmentDialog=dialog;container.append(dialog);dialog.scrollIntoView({block:'start',behavior:'auto'});
+ let f;
+ try{f=await file(item,kind);if(!f.size||f.size>(kind==='ad'?4000000:3000000))throw Error('Tamaño de archivo inválido.')}
+ catch(e){if(generation===attachmentGeneration){info.textContent='No se pudo obtener el archivo.';feedback.textContent=e.message||'Error de lectura.'}return}
+ if(generation!==attachmentGeneration)return;
+ info.textContent='Archivo original · '+Math.ceil(f.size/1024)+' KB';
  const url=URL.createObjectURL(f);let pdf=null,pdfTask=null,renderTask=null;
  attachmentCleanup=()=>{URL.revokeObjectURL(url);if(renderTask)try{renderTask.cancel()}catch{};if(pdfTask)Promise.resolve(pdfTask.destroy()).catch(()=>{})};
  if(window.qcNativePrivateDownload===true){
@@ -45,7 +47,6 @@ async function viewAttachment(item,kind){
  }else{
   feedback.textContent='Podés revisar el archivo aquí. Para guardar el original, usá el administrador en Chrome con tu sesión privada. La descarga directa en la app requiere una actualización.';
  }
- dialog.showModal();
  try{
   if(f.type==='application/pdf'){
    const lib=await pdfModule();if(generation!==attachmentGeneration)return;
@@ -56,7 +57,12 @@ async function viewAttachment(item,kind){
    prev.onclick=()=>{if(!rendering&&pageNo>1){pageNo--;draw()}};nextPage.onclick=()=>{if(!rendering&&pageNo<pdf.numPages){pageNo++;draw()}};
    content.append(nav,canvas,prev,nextPage);await draw();
   }else{
-   const img=node('img');img.alt=heading.textContent;img.style.cssText='display:block;width:100%;height:auto;object-fit:contain';img.onerror=()=>{feedback.textContent='No se pudo visualizar la imagen.'};img.src=url;content.append(img);
+   const img=node('img');img.alt=heading.textContent;img.style.cssText='display:block;width:100%;height:auto;min-height:100px;object-fit:contain';content.append(img);
+   const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('No se pudo leer la imagen recibida.'));reader.onabort=reader.onerror;reader.onload=()=>resolve(String(reader.result));reader.readAsDataURL(f)});
+   if(generation!==attachmentGeneration)return;
+   await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('No se pudo visualizar la imagen recibida.'));img.src=data});
+   if(generation!==attachmentGeneration)return;
+   info.textContent='Archivo original · '+Math.ceil(f.size/1024)+' KB · Imagen '+img.naturalWidth+' × '+img.naturalHeight;
   }
  }catch(e){if(generation===attachmentGeneration)feedback.textContent='No se pudo abrir el archivo. '+(e.message||'')}
  say('Archivo recibido para revisión privada. No se publicó nada.');
@@ -65,10 +71,10 @@ window.qcPrivateDownloadResult=(ok,message)=>{if(attachmentDialog){const p=attac
 
 function render(item,replace=null){const card=node('section');card.style.border='1px solid #b4c9bd';card.append(node('h3',item.business),node('p',item.person+' · '+item.phone),node('p',item.address||'Sin dirección indicada'),node('p','Edición '+item.edition+' · '+(item.format==='half'?'Media página':'Página completa')),node('p','Referencia '+item.id),node('p',item.payment==='promo'?'Solicita bonificación':'Adjuntó comprobante'));
 if(Object.keys(item.contacts||{}).length)card.append(node('p','Redes comerciales autorizadas: '+Object.entries(item.contacts).map(([k,v])=>k+': '+v).join(' · ')));
-if(item.attachmentsExpired){card.append(node('p','Adjuntos vencidos (60 días). Se conserva el registro administrativo.'))}else{if(item.attachmentsExpireAt){const expiry=new Date(item.attachmentsExpireAt);const days=Math.max(0,Math.ceil((expiry-Date.now())/86400000));card.append(node('p','Adjuntos disponibles hasta '+expiry.toLocaleDateString('es-AR')+' · '+days+' día(s) restantes.'));if(days<=7)card.append(node('p','Atención: vencimiento próximo. Revisá el anuncio y verificá el pago antes del vencimiento.'))}card.append(action('Ver publicidad',()=>viewAttachment(item,'ad')));if(item.receiptType)card.append(action('Ver comprobante privado',()=>viewAttachment(item,'receipt')));}
+if(item.attachmentsExpired){card.append(node('p','Adjuntos vencidos (60 días). Se conserva el registro administrativo.'))}else{if(item.attachmentsExpireAt){const expiry=new Date(item.attachmentsExpireAt);const days=Math.max(0,Math.ceil((expiry-Date.now())/86400000));card.append(node('p','Adjuntos disponibles hasta '+expiry.toLocaleDateString('es-AR')+' · '+days+' día(s) restantes.'));if(days<=7)card.append(node('p','Atención: vencimiento próximo. Revisá el anuncio y verificá el pago antes del vencimiento.'))}const viewer=node('div');card.append(action('Ver publicidad',()=>viewAttachment(item,'ad',viewer)));if(item.receiptType)card.append(action('Ver comprobante privado',()=>viewAttachment(item,'receipt',viewer)));card.append(viewer);}
 const pay=select([['pending','Pendiente'],['paid','Pago verificado'],['free','Bonificado'],['rejected','Rechazado']],item.payState),ad=select([['pending','Pendiente'],['approved','Aprobada'],['rejected','Rechazada']],item.adState),included=node('input');included.type='checkbox';included.style.width='auto';included.checked=item.included;
 card.append(label('Estado del pago',pay),label('Estado de la publicidad',ad),label('Ya incorporada al borrador (marcar después de guardarla)',included));
 card.append(action('Guardar revisión',async()=>{if(included.checked&&!item.included&&!confirm('¿Confirmás que ya guardaste esta publicidad en el borrador?'))return;const willExport=ad.value==='approved'&&['paid','free'].includes(pay.value)&&!included.checked&&!item.attachmentsExpired;if(willExport&&!window.qcNativeExportEnabled)throw Error('Para aprobar y descargar automáticamente, abrí el administrador en la aplicación Android actualizada.');const r=await api('',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,payState:pay.value,adState:ad.value,included:included.checked,version:item.updated})});const d=await r.json();render(d.item,card);if(willExport){say('Revisión guardada. Guardando en PUBLICIDADES…');try{await qcFolderTransfer.exportAd(d.item);say('Publicidad y enlaces guardados en PUBLICIDADES. No se publicó nada.')}catch(e){say('Revisión guardada; descarga pendiente. '+e.message+' Usá Reintentar guardar en PUBLICIDADES.')}}else say('Revisión guardada. No se publicó nada.')}));
 if(qcFolderTransfer.ready(item)&&!item.attachmentsExpired)card.append(action('Reintentar guardar en PUBLICIDADES',async()=>{say('Guardando en PUBLICIDADES…');await qcFolderTransfer.exportAd(item);say('Publicidad y enlaces guardados en PUBLICIDADES. No se publicó nada.')}));
-if(replace)replace.replaceWith(card);else list.append(card)}
+if(replace){if(attachmentDialog&&replace.contains(attachmentDialog))closeAttachment();replace.replaceWith(card)}else list.append(card)}
 })();
