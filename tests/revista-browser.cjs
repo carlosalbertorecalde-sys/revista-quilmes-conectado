@@ -15,7 +15,7 @@ function fixturePdf(){
  const ctx=await browser.newContext({viewport:{width:412,height:870},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  let head='fixture-head',current={_pages:2,_layouts:{1:1}},draft={_pages:8,_layouts:{1:1,2:2},1:{name:'Existing',image:'anuncios/existing.webp'},7:{name:'Keep',image:'anuncios/keep.webp'}},draftSha='draft-start',tree=null,commits=0,writes=0,conflict=false,failReload=false,reloadFailed=false;
  const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PUT,PATCH,OPTIONS','access-control-allow-headers':'*'};
- const logs=[];let r2Writes=0,r2Blocked=false,r2InterruptAfter=null;const r2Keys=new Set();
+ const logs=[];let r2Writes=0,r2Blocked=false,r2InterruptAfter=null,r2LoseAckAt=null;const r2Keys=new Set(),r2Operations=new Map();
  const testPortal=process.env.QC_TEST_PORTAL==='1';let portalImage=null,portalSubmission=null;
  let portalItem={id:'12345678-1234-1234-1234-123456789012',business:'Comercio ficticio',person:'Persona de prueba',phone:'1155550000',address:'',edition:'2027-01',format:'full',payment:'receipt',adType:'image/png',receiptType:'image/png',contacts:{facebook:'Comercio.QC',whatsapp:'5491144440000',instagram:'comercio'},payState:'pending',adState:'pending',included:false,updated:'fixture-v1'};
 
@@ -58,8 +58,10 @@ function fixturePdf(){
    if(p==='/api/carga'&&method==='POST'){
     assert.equal(req.headers()['content-type'],'image/webp');
     if(r2InterruptAfter!==null&&r2Writes===r2InterruptAfter){r2InterruptAfter=null;return r.abort('failed');}
-    if(r2Blocked){status=507;out={ok:false};}
-    else{const key='qc/00000000-0000-4000-8000-'+String(++r2Writes).padStart(12,'0')+'.webp';r2Keys.add(key);assert.ok(req.postDataBuffer().length>=12);out={ok:true,key};status=201;}
+    const op=url.searchParams.get('op'),bytes=req.postDataBuffer();if(op!==null)assert.match(op,/^[a-f0-9]{64}$/);
+    if(op&&r2Operations.has(op)){const previous=r2Operations.get(op);assert.deepEqual(bytes,previous.bytes);out={ok:true,key:previous.key,reutilizada:true};status=201;}
+    else if(r2Blocked){status=507;out={ok:false};}
+    else{const key='qc/00000000-0000-4000-8000-'+String(++r2Writes).padStart(12,'0')+'.webp';r2Keys.add(key);assert.ok(bytes.length>=12);if(op)r2Operations.set(op,{key,bytes});if(r2LoseAckAt===r2Writes){r2LoseAckAt=null;assert.ok(op);return r.abort('failed');}out={ok:true,key};status=201;}
    }else if(p==='/api/vista'&&method==='POST'){
     out={};for(const k of req.postDataJSON()){assert.ok(r2Keys.has(k));out[k]=r2+'/imagenes/'+k+'?exp=9999999999&sig='+'a'.repeat(64);}
    }else if(p==='/api/confirmar'&&method==='POST'){
@@ -285,6 +287,18 @@ function fixturePdf(){
   assert.equal(await page.evaluate(()=>localStorage.getItem(qcRecoveryKey)),null);
   await page.locator('#smartClose').click();
   console.log('OK: closed selection, reselected same files, verified checkpoint and recovered acknowledged upload');
+  // A successful write whose HTTP acknowledgment was lost must reuse its operation id.
+  const lostBefore=JSON.stringify(draft),lostWrites=r2Writes; r2LoseAckAt=r2Writes+2;
+  const lostFiles=[file('lost-ack-one.png',h),file('lost-ack-two.png',h)];
+  await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles(lostFiles);
+  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);
+  await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Etapa: subir imagen 2 de 2'),{},{timeout:30000});
+  assert.equal(JSON.stringify(draft),lostBefore);assert.equal(r2Writes,lostWrites+2);
+  await page.locator('#smartClose').click();await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles(lostFiles);
+  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);await page.locator('#smartSave').click();
+  await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 2 imágenes'),{},{timeout:60000});
+  assert.equal(r2Writes,lostWrites+2);assert.equal(Object.values(draft).filter(x=>x?.name==='lost-ack-one'||x?.name==='lost-ack-two').length,2);
+  await page.locator('#smartClose').click();console.log('OK: lost upload acknowledgment, stable operation id, no duplicate write in Worker simulation');
 
  }
  if(testPortal){
