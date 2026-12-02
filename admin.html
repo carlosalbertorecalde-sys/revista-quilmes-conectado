@@ -16,10 +16,11 @@
 const QC_R2=true,QC_WORKER='https://revista-quilmes-r2.carlosalbertorecalde.workers.dev';
 function qcR2Ref(s){return typeof s==='string'&&/^https:\/\/revista-quilmes-r2\.carlosalbertorecalde\.workers\.dev\/imagenes\/qc\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/.test(s)}
 // Cliente para futura integración de las cargas. No guarda credenciales.
-async function subirImagen(bytes,token,fetcher=fetch){
+async function subirImagen(bytes,token,fetcher=fetch,operation=null){
   if(!(bytes instanceof Uint8Array)||bytes.byteLength<12||bytes.byteLength>5000000)throw Error("Imagen WebP de hasta 5 MB requerida.");
   if(typeof token!=="string"||!token.trim())throw Error("Conectá la administración.");
-  const response=await fetcher("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/api/carga",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"image/webp"},body:bytes,redirect:"error",cache:"no-store"});
+  if(operation!==null&&!/^[a-f0-9]{64}$/.test(operation))throw Error("Identificador de carga inválido.");
+  const response=await fetcher("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/api/carga"+(operation===null?"":"?op="+operation),{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"image/webp"},body:bytes,redirect:"error",cache:"no-store"});
   const result=await response.json().catch(()=>({}));
   if(!response.ok||result.ok!==true)throw Error(response.status===507?"Almacenamiento próximo a 9 GB: carga bloqueada.":result.error||"Carga R2 no confirmada.");
   if(typeof result.key!=="string"||!/^qc\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/.test(result.key))throw Error("Referencia R2 inválida.");
@@ -319,6 +320,13 @@ async function qcRecoveryFingerprint(item,layout){
  const hash=await crypto.subtle.digest('SHA-256',await item.file.arrayBuffer());
  return JSON.stringify([item.file.name,item.requestId||'',layout,Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')]);
 }
+// Stable request identity for the same draft, slot, original and compressed content.
+// Legacy Workers ignore op; no automatic write retries until deployment is verified.
+async function qcOperationId(context,bytes){
+ const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+ const digest=hex(await crypto.subtle.digest('SHA-256',bytes));
+ return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['qc-carga-v1',context,digest]))));
+}
 async function qcRecoveryValidate(ref){
  if(!qcR2Ref(ref))return false;
  // Confirm that the reference still resolves; do not blindly use deleted objects.
@@ -377,7 +385,7 @@ $('smartSave').onclick=async()=>{
     if(!path){
      const img=await compress(item.file,page.layout,editorial);
      stage='subir imagen '+(n+1)+' de '+smartItems.length;
-     if(QC_R2){path=await subirImagen(img,token);(item.qcUploaded??={})[cacheKey]=path}else{const blob=await smartGit('git/blobs','POST',{content:bytesToBase64(img),encoding:'base64'});path='anuncios/auto-'+batchId+'-'+slot+'.webp';tree.push({path,mode:'100644',type:'blob',sha:blob.sha})}}next[slot]={name:smartMode==='article'?articleTitle+' · '+(i+1)+'/'+assigned.length:item.name.trim()||'Publicidad '+slot,image:path,...(smartMode==='article'?{}:{contacts:item.contacts||{},...(item.requestId?{requestId:item.requestId}: {})})};
+     if(QC_R2){const operation=recoveryId?await qcOperationId(JSON.stringify([draft.path,draft.sha,slot,recoveryId]),img):null;path=await subirImagen(img,token,fetch,operation);(item.qcUploaded??={})[cacheKey]=path}else{const blob=await smartGit('git/blobs','POST',{content:bytesToBase64(img),encoding:'base64'});path='anuncios/auto-'+batchId+'-'+slot+'.webp';tree.push({path,mode:'100644',type:'blob',sha:blob.sha})}}next[slot]={name:smartMode==='article'?articleTitle+' · '+(i+1)+'/'+assigned.length:item.name.trim()||'Publicidad '+slot,image:path,...(smartMode==='article'?{}:{contacts:item.contacts||{},...(item.requestId?{requestId:item.requestId}: {})})};
     if(recoveryId){checkpoint[recoveryId]=path;checkpointAvailable=qcRecoveryWrite(draft.path,draft.sha,checkpoint)&&checkpointAvailable}
     n++;smartMsg('Imágenes confirmadas: '+n+' de '+smartItems.length+' · Tanda '+Math.ceil(n/10)+' de '+Math.ceil(smartItems.length/10)+(recovered?' · Recuperadas: '+recovered:'')+' · Falta confirmar el borrador.');
     if(n<smartItems.length)await new Promise(r=>setTimeout(r,1250));
