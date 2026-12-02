@@ -1,0 +1,32 @@
+name: QC-006 — integración aislada recepción y descarga
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc006-integracion-recepcion.yml']
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 682e8f07ce34c3cf961447067e5661ebd3c48dd1
+          path: qc-frontend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Probar exactamente la API candidata con el controlador de tres depósitos aislados
+        run: |
+          set -euo pipefail
+          cp qc-frontend/functions/api/anunciantes.js functions/api/anunciantes.js
+          cp qc-frontend/portal-control/contactos-publicos.mjs portal-control/contactos-publicos.mjs
+          cp qc-frontend/tests/anunciantes.test.mjs tests/anunciantes.test.mjs
+          npm install --prefix "$RUNNER_TEMP/qc-runtime" --no-save --package-lock=false wrangler@4.169.1
+          node --test tests/anunciantes.test.mjs tests/runtime/acceso-portal.test.mjs
+          node tests/runtime/portal-workerd.mjs
