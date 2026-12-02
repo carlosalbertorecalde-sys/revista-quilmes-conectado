@@ -1,0 +1,49 @@
+name: QC-006 — diagnosticar validación real sin guardar
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc006-diagnostico-captcha.yml']
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verificar Turnstile y recepción sin datos válidos
+        env:
+          SITE_KEY: ${{ vars.QC_TURNSTILE_SITE_KEY }}
+          TURN_SECRET: ${{ secrets.QC_TURNSTILE_SECRET }}
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_R2_READ: ${{ secrets.QC_CF_R2_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error,urllib.parse
+          host="https://revista-quilmes-conectado.pages.dev"
+          def req(url,body=None,headers={}):
+              h={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache",**headers}
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=h,data=body),timeout=20) as r:return r.status,json.load(r)
+              except urllib.error.HTTPError as e:
+                  try:return e.code,json.load(e)
+                  except:return e.code,{}
+          code,cfg=req(host+"/api/anunciantes?config=1")
+          assert code==200
+          key=cfg["sitekey"]
+          print("Sitekey coincide con configuracion GitHub:",key==os.environ["SITE_KEY"],flush=True)
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/challenges/widgets/"+urllib.parse.quote(key)
+          for n in ("CF_PAGES","CF_WORKER","CF_R2_READ"):
+              code,d=req(base,headers={"Authorization":"Bearer "+os.environ[n]})
+              print("Consulta widget",n,code,flush=True)
+              if code==200 and d.get("success"):
+                  w=d["result"];print("Hostname autorizado:", "revista-quilmes-conectado.pages.dev" in w.get("domains",[]),"Modo:",w.get("mode"),flush=True);break
+          # Invalid token intentionally never permits a write. Tests actual siteverify path.
+          payload={"person":"QA","business":"QA","phone":"1100000000","edition":"2027-01","format":"full","payment":"receipt","consent":True,"turnstile":"invalid-diagnostic-token"}
+          code,d=req(host+"/api/anunciantes",json.dumps(payload).encode(),{"Content-Type":"application/json","Origin":host})
+          print("Verificación de token inválido:",code,d.get("error"),flush=True)
+          code,d=req("https://challenges.cloudflare.com/turnstile/v0/siteverify",urllib.parse.urlencode({"secret":os.environ["TURN_SECRET"],"response":"invalid-diagnostic-token"}).encode(),{"Content-Type":"application/x-www-form-urlencoded"})
+          print("Siteverify con secreto configurado:",code,"success:",d.get("success"),"codigos:",d.get("error-codes"),flush=True)
+          assert code==200 and d.get("success") is False
+          print("No se enviaron archivos ni solicitudes válidas.",flush=True)
+          PY
