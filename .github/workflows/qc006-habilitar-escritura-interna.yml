@@ -1,0 +1,142 @@
+name: QC-006 — habilitar recepción interna privada
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc006-habilitar-escritura-interna.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-r2-deploy-inicial
+  cancel-in-progress: false
+jobs:
+  activar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2-candidate/tests/*.test.mjs tests/anunciantes.test.mjs tests/puente-portal.test.mjs tests/cuota-compartida.test.mjs tests/antiabuso.test.mjs tests/runtime/acceso-portal.test.mjs
+      - name: Verificar estado, cargar versión controlada y comprobar recepción
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_R2_READ: ${{ secrets.QC_CF_R2_READ_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+          WRANGLER_SEND_METRICS: 'false'
+          CI: 'true'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/qc-open.py" <<'PY'
+          import os,json,urllib.request,urllib.error,time,sys,pathlib,hashlib
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          wbase=base+"/workers/scripts/revista-quilmes-r2"
+          pbase=base+"/pages/projects/revista-quilmes-conectado"
+          bucket=base+"/r2/buckets/quilmes-conectado-anunciantes-privado"
+          host="https://revista-quilmes-conectado.pages.dev"
+          live="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          def req(url,token=None,method="GET",payload=None,origin=None):
+              h={"User-Agent":"Mozilla/5.0","Accept":"application/json","Cache-Control":"no-cache"}
+              if token:h["Authorization"]="Bearer "+token
+              if payload is not None:h["Content-Type"]="application/json"
+              if origin:h["Origin"]=origin
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=h,method=method,data=json.dumps(payload).encode() if payload is not None else None),timeout=20) as r:return r.status,r.read()
+              except urllib.error.HTTPError as e:return e.code,e.read(4096)
+          def api(url,token,method="GET",payload=None):
+              status,raw=req(url,token,method,payload)
+              if status not in (200,201,202):raise RuntimeError("API "+method+" HTTP "+str(status))
+              d=json.loads(raw)
+              assert d["success"]
+              return d["result"]
+          def w(path,method="GET",payload=None):return api(wbase+path,os.environ["CF_WORKER"],method,payload)
+          def active():
+              d=w("/deployments");ds=d["deployments"] if isinstance(d,dict) else d
+              v=sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]
+              assert len(v)==1 and v[0]["percentage"]==100
+              return v[0]["version_id"]
+          def latest():
+              d=w("/versions")
+              return (d["items"] if isinstance(d,dict) else d)[0]["id"]
+          def bindings(ver):return {x["name"]:x for x in w("/versions/"+ver)["resources"]["bindings"]}
+          def pages():
+              p=api(pbase,os.environ["CF_PAGES"])
+              c=p["deployment_configs"]["production"]
+              assert c["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="1" and not c.get("r2_buckets")
+              assert c["services"]["QC_ADVERTISERS_CONTROL"]["entrypoint"]=="PortalAnunciantes"
+              return p["canonical_deployment"]["id"]
+          def privacy():
+              def b(p):return api(bucket+p,os.environ["CF_R2_READ"])
+              assert b("/domains/managed")["enabled"] is False and b("/domains/custom")["domains"]==[]
+              rules=b("/lifecycle")["rules"]
+              assert [x for x in rules if x.get("enabled") and x.get("deleteObjectsTransition")]==[{"id":"qc-adjuntos-60-dias","enabled":True,"conditions":{"prefix":"solicitudes/v2/adjuntos/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":5184000}}}]
+          def protection():
+              code,raw=req(live+"/monitor/estado",os.environ["MONITOR"])
+              assert code==200
+              m=json.loads(raw)
+              assert m["limite"]==9000000000 and 0<=m["bytes"]<9000000000
+              assert req(live+"/monitor/estado")[0]==401
+              for path in ("/portal/put","/portal/get","/qa-portal/put"):
+                  assert req(live+path,method="POST",payload={})[0]==404
+              assert req(host+"/api/anunciantes?config=1")[0]==200
+              assert req(host+"/api/anunciantes")[0]==401
+              assert req(host+"/api/anunciantes?file=receipt")[0]==401
+              assert req(host+"/api/anunciantes",method="POST",payload={},origin="https://example.invalid")[0]==403
+          def probe():
+              status,raw=req(host+"/api/anunciantes",method="POST",payload={},origin=host)
+              print("Solicitud incompleta sin datos personales:",status,flush=True)
+              assert status==400 and json.loads(raw).get("error")=="Aceptá las condiciones del envío.","Control de recepción aún no confirmado"
+          def deploy(ver,msg):w("/deployments","POST",{"strategy":"percentage","versions":[{"version_id":ver,"percentage":100}],"code_update_strategy":{"mode":"immediate"},"annotations":{"workers/message":msg}})
+          snap=pathlib.Path(os.environ["RUNNER_TEMP"])/"qc-open-internal.json"
+          if sys.argv[1]=="before":
+              old=active()
+              assert old==latest(),"Hay una versión no desplegada; no sobrescribir"
+              b=bindings(old)
+              assert b["QC_PORTAL_INTERNO"]["text"]=="0" and b["QC_CUOTA_CONJUNTA_READY"]["text"]=="1" and b["QC_PORTAL_QA"]["text"]=="0" and b["QC_PORTAL_ADMIN_READONLY"]["text"]=="1"
+              assert b["QC_ADVERTISERS"]["bucket_name"]=="quilmes-conectado-anunciantes-privado"
+              privacy();protection();page=pages()
+              status,raw=req(host+"/api/anunciantes",method="POST",payload={},origin=host)
+              assert status==503 and "QC-P1" in json.loads(raw).get("error",""),"No se reprodujo el error"
+              snap.write_text(json.dumps({"old":old,"page":page,"bindings":b}))
+              print("Reproducido QC-P1: escritura interna cerrada. Protecciones y cuota confirmadas.",flush=True)
+          else:
+              s=json.loads(snap.read_text());old=s["old"];new=latest()
+              assert old!=new and active()==old and pages()==s["page"]
+              b=bindings(new);expected=s["bindings"];expected["QC_PORTAL_INTERNO"]["text"]="1"
+              assert b==expected,"Cambios de bindings fuera del interruptor autorizado"
+              print("Nueva versión sin tráfico: únicamente QC_PORTAL_INTERNO cambia a 1.",flush=True)
+              try:
+                  deploy(new,"QC-006 habilitar recepción interna privada")
+                  for i in range(10):
+                      try:
+                          assert active()==new and pages()==s["page"]
+                          protection();probe();privacy()
+                          print("CONFIRMADO: recepción interna habilitada, rechazo de datos incompletos y acceso privado. No se guardaron solicitudes.",flush=True)
+                          break
+                      except Exception as e:
+                          print("Verificación",i+1,type(e).__name__,str(e) if isinstance(e,AssertionError) else "",flush=True);time.sleep(4)
+                  else:raise RuntimeError("Activación no confirmada")
+              except Exception:
+                  if active()==new:
+                      deploy(old,"QC retorno preventivo a controlador anterior")
+                      assert active()==old
+                      print("Retorno confirmado",flush=True)
+                  raise
+          PY
+          python3 "$RUNNER_TEMP/qc-open.py" before
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("worker-r2-candidate/wrangler.admin-lectura.jsonc")
+          d=json.loads(p.read_text())
+          assert d["vars"]["QC_PORTAL_INTERNO"]=="0"
+          d["vars"]["QC_PORTAL_INTERNO"]="1"
+          p.with_name("wrangler.portal-abierto.jsonc").write_text(json.dumps(d))
+          PY
+          npx --yes wrangler@4.169.1 versions upload --config worker-r2-candidate/wrangler.portal-abierto.jsonc --strict --message "QC-006 habilitar solo recepción interna"
+          python3 "$RUNNER_TEMP/qc-open.py" after
