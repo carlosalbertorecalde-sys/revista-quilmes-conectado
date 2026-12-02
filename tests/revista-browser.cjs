@@ -290,15 +290,16 @@ function fixturePdf(){
   // A successful write whose HTTP acknowledgment was lost must reuse its operation id.
   const lostBefore=JSON.stringify(draft),lostWrites=r2Writes; r2LoseAckAt=r2Writes+2;
   const lostFiles=[file('lost-ack-one.png',h),file('lost-ack-two.png',h)];
+  await page.evaluate(()=>{window.qcOriginalRandom=Math.random;Math.random=()=>0.1;});
   await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles(lostFiles);
   await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);
   await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Etapa: subir imagen 2 de 2'),{},{timeout:30000});
   assert.equal(JSON.stringify(draft),lostBefore);assert.equal(r2Writes,lostWrites+2);
-  await page.locator('#smartClose').click();await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles(lostFiles);
+  await page.locator('#smartClose').click();await page.evaluate(()=>{Math.random=()=>0.9;});await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles(lostFiles);
   await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);await page.locator('#smartSave').click();
   await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 2 imágenes'),{},{timeout:60000});
   assert.equal(r2Writes,lostWrites+2);assert.equal(Object.values(draft).filter(x=>x?.name==='lost-ack-one'||x?.name==='lost-ack-two').length,2);
-  await page.locator('#smartClose').click();console.log('OK: lost upload acknowledgment, stable operation id, no duplicate write in Worker simulation');
+  await page.evaluate(()=>{Math.random=window.qcOriginalRandom;delete window.qcOriginalRandom;});await page.locator('#smartClose').click();console.log('OK: lost upload acknowledgment after changed random distribution, stable operation id, no duplicate write in Worker simulation');
 
  }
  if(testPortal){
