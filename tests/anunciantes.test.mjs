@@ -70,3 +70,5 @@ test('balance consulta exclusivamente metadatos mínimos con recepción cerrada 
  assert.equal((await s.request('GET','?ledger=1&config=1',null,null)).status,400);
  assert.deepEqual([...s.map.entries()],before);
 });
+
+test('fallos de recepción tienen código de etapa sin exponer excepciones privadas',async()=>{for(const [phase,code] of [['/rate','QC-R1'],['/put','QC-R5']]){const s=setup(),orig=s.env.QC_ADVERTISERS_CONTROL;s.env.QC_ADVERTISERS_CONTROL={fetch:async r=>{if(new URL(r.url).pathname===phase)throw Error('private fixture');return orig.fetch(r)}};const r=await s.request('POST','',s.payload,null);assert.equal(r.status,503);const {error}=await r.json();assert.ok(error.includes(code));assert.ok(!error.includes('private fixture'));assert.equal(s.map.size,0)}});
