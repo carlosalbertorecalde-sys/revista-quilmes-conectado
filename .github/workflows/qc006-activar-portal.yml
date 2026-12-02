@@ -1,0 +1,173 @@
+name: QC-006 — activar portal comercial verificado
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc006-activar-portal.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-pages-preview-r2
+  cancel-in-progress: false
+jobs:
+  activar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Validar seguridad y activar solo recepcion comercial
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+          GH_READ: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,time,hashlib
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          pages=base+"/pages/projects/revista-quilmes-conectado"
+          worker=base+"/workers/scripts/revista-quilmes-r2"
+          bucket=base+"/r2/buckets/quilmes-conectado-anunciantes-privado"
+          host="https://revista-quilmes-conectado.pages.dev"
+          live="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          expected="4be3cddbc6d0d1630bfe6766829c80d2fc2b17b9"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kw):return None
+          op=urllib.request.build_opener(NoRedirect())
+          def req(url,token=None,method="GET",payload=None,headers=None):
+              h={"User-Agent":"Quilmes-Conectado-Activation","Accept":"application/json","Cache-Control":"no-cache"}
+              if token:h["Authorization"]="Bearer "+token
+              if payload is not None:h["Content-Type"]="application/json"
+              h.update(headers or {})
+              try:
+                  with op.open(urllib.request.Request(url,method=method,headers=h,data=json.dumps(payload).encode() if payload is not None else None),timeout=20) as r:
+                      return r.status,r.read()
+              except urllib.error.HTTPError as e:return e.code,b""
+          def api(url,token,method="GET",payload=None):
+              status,raw=req(url,token,method,payload)
+              if status not in (200,201,202):raise RuntimeError("Cloudflare "+method+" HTTP "+str(status))
+              d=json.loads(raw)
+              assert d.get("success") is True,"API confirmation absent"
+              return d["result"]
+          def project():return api(pages,os.environ["CF_PAGES"])
+          def sha(p):return p["canonical_deployment"]["deployment_trigger"]["metadata"]["commit_hash"]
+          def head():
+              status,raw=req("https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/git/ref/heads/main",os.environ["GH_READ"])
+              assert status==200
+              return json.loads(raw)["object"]["sha"]
+          def cfg(p):return p["deployment_configs"]["production"]
+          def setting(p,k):return cfg(p)["env_vars"][k].get("value")
+          def fingerprint(c):
+              # Compare all production settings except the one authorized switch; secret values never printed.
+              return {**c,"env_vars":{k:v for k,v in c["env_vars"].items() if k!="QC_ADVERTISERS_ENABLED"}}
+          def manifests():
+              result=[]
+              for path in ("/anuncios.json","/borrador.json"):
+                  status,raw=req(host+path+"?qc_verify="+str(time.time_ns()))
+                  assert status==200 and isinstance(json.loads(raw),(dict,list)),"Manifest not readable"
+                  result.append(hashlib.sha256(raw).hexdigest())
+              return result
+          def check_worker():
+              d=api(worker+"/deployments",os.environ["CF_WORKER"])
+              ds=d["deployments"] if isinstance(d,dict) else d
+              versions=sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]
+              assert len(versions)==1 and versions[0]["percentage"]==100,"Worker deployment not unique"
+              b={x["name"]:x for x in api(worker+"/versions/"+versions[0]["version_id"],os.environ["CF_WORKER"])["resources"]["bindings"]}
+              assert b["QC_CUOTA_CONJUNTA_READY"]["text"]=="1" and b["QC_PORTAL_INTERNO"]["text"]=="0","Worker protections"
+              assert b["QC_ADVERTISERS"]["bucket_name"]=="quilmes-conectado-anunciantes-privado" and b["QC_CUOTA"]["type"]=="durable_object_namespace"
+              status,raw=req(live+"/monitor/estado",os.environ["MONITOR"])
+              assert status==200
+              m=json.loads(raw)
+              assert m["limite"]==9000000000 and 0<=m["bytes"]<9000000000,"Quota protection not verified"
+              assert req(live+"/monitor/estado")[0]==401
+              assert req(live+"/portal/put",method="POST",payload={})[0]==404
+              print("OK: controlador conjunto, cuota 9 GB y rutas internas protegidas.",flush=True)
+          def check_bucket():
+              t=os.environ["CF_WORKER"]
+              assert api(bucket+"/domains/managed",t).get("enabled") is False,"Managed public domain"
+              assert api(bucket+"/domains/custom",t).get("domains")==[],"Custom public domain"
+              rules=api(bucket+"/lifecycle",t)["rules"]
+              deletion=[r for r in rules if r.get("enabled") and r.get("deleteObjectsTransition")]
+              assert deletion==[{"id":"qc-adjuntos-60-dias","enabled":True,"conditions":{"prefix":"solicitudes/v2/adjuntos/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":5184000}}}],"Retention rule not confirmed"
+              print("OK: deposito privado y vencimiento exclusivo de adjuntos a 60 dias.",flush=True)
+          def public_check(opened):
+              u=host+"/api/anunciantes"
+              status,raw=req(u+"?config=1")
+              if opened:
+                  if status!=200:return False
+                  d=json.loads(raw)
+                  assert set(d)=={"sitekey"} and isinstance(d["sitekey"],str) and len(d["sitekey"])>=20,"Invalid public configuration"
+              elif status!=503:return False
+              assert req(u)[0]==401,"Anonymous administrative list"
+              assert req(u+"?ledger=1")[0]==401,"Anonymous ledger"
+              if opened:
+                  assert req(u+"?file=receipt")[0]==401,"Anonymous attachments"
+                  assert req(u,method="POST",payload={},headers={"Origin":"https://example.invalid"})[0]==403,"Cross-origin submission"
+              return True
+          def switch(value):
+              api(pages,os.environ["CF_PAGES"],"PATCH",{"deployment_configs":{"production":{"env_vars":{"QC_ADVERTISERS_ENABLED":{"type":"plain_text","value":value}}}}})
+          def retry(p):
+              assert sha(p)==expected and head()==expected,"Concurrent main change; do not redeploy"
+              return api(pages+"/deployments/"+p["canonical_deployment"]["id"]+"/retry",os.environ["CF_PAGES"],"POST",{})
+          for key in ("CF_PAGES","CF_WORKER","MONITOR","GH_READ"):
+              assert os.environ.get(key),"Existing authorization unavailable: "+key
+          p=project()
+          assert p["name"]=="revista-quilmes-conectado" and p["production_branch"]=="main"
+          assert sha(p)==expected and head()==expected and p["canonical_deployment"]["latest_stage"]["status"]=="success","Production and verified main do not match"
+          c=cfg(p)
+          assert not c.get("r2_buckets"),"Direct R2 binding is prohibited"
+          for k in ("QC_TURNSTILE_SECRET","QC_PORTAL_RATE_SECRET"):
+              assert c["env_vars"][k]["type"]=="secret_text","Missing secret binding"
+          assert setting(p,"QC_ADVERTISERS_HOST")=="revista-quilmes-conectado.pages.dev"
+          assert setting(p,"QC_ADVERTISERS_RETENTION_READY")=="1"
+          assert setting(p,"QC_ADVERTISERS_ADMIN_READONLY")=="1"
+          assert setting(p,"QC_ADVERTISERS_ENABLED") in ("0","1")
+          assert len(setting(p,"QC_TURNSTILE_SITE_KEY") or "")>=20
+          service=c["services"]["QC_ADVERTISERS_CONTROL"]
+          assert service["service"]=="revista-quilmes-r2" and service["entrypoint"]=="PortalAnunciantes"
+          assert service.get("environment") in ("production",None)
+          check_worker();check_bucket()
+          before=manifests()
+          before_id=p["canonical_deployment"]["id"]
+          preview=p["deployment_configs"]["preview"]
+          other=fingerprint(c)
+          if setting(p,"QC_ADVERTISERS_ENABLED")=="1":
+              assert public_check(True),"Previously enabled config but public endpoint not verified; no change"
+              print("CONFIRMADO: portal ya abierto, seguridad y cuotas verificadas.",flush=True)
+              raise SystemExit(0)
+          assert public_check(False),"Unexpected initial public endpoint status"
+          assert head()==expected and project()["canonical_deployment"]["id"]==before_id,"Concurrent deployment"
+          print("Precondiciones aprobadas; cambiar unicamente QC_ADVERTISERS_ENABLED a 1.",flush=True)
+          try:
+              switch("1")
+              a=project()
+              assert setting(a,"QC_ADVERTISERS_ENABLED")=="1" and fingerprint(cfg(a))==other and a["deployment_configs"]["preview"]==preview,"Unexpected configuration change"
+              assert a["canonical_deployment"]["id"]==before_id
+              if not public_check(True):
+                  retry(a)
+              for i in range(24):
+                  a=project()
+                  assert head()==expected and sha(a)==expected,"Concurrent publication; do not overwrite"
+                  if a["canonical_deployment"]["latest_stage"]["status"]=="success" and public_check(True):
+                      assert manifests()==before,"Magazine manifests changed"
+                      assert fingerprint(cfg(a))==other and a["deployment_configs"]["preview"]==preview
+                      print("CONFIRMADO: portal publico habilitado, acceso administrativo privado y revista intacta. No se enviaron solicitudes ficticias.",flush=True)
+                      break
+                  time.sleep(5)
+              else:raise RuntimeError("Public activation not confirmed")
+          except Exception as e:
+              print("Activation verification failed:",type(e).__name__,flush=True)
+              a=project()
+              if setting(a,"QC_ADVERTISERS_ENABLED")=="1":
+                  switch("0")
+                  a=project()
+                  assert setting(a,"QC_ADVERTISERS_ENABLED")=="0","Rollback setting unconfirmed"
+                  if sha(a)==expected and head()==expected and not public_check(False):
+                      retry(a)
+                  print("Interruptor cerrado nuevamente; comprobar estado publico.",flush=True)
+                  for i in range(18):
+                      if public_check(False):
+                          print("RETORNO CONFIRMADO: portal cerrado.",flush=True)
+                          break
+                      time.sleep(5)
+                  else:raise RuntimeError("Public rollback not confirmed; inspect Cloudflare")
+              raise SystemExit(1)
+          PY
