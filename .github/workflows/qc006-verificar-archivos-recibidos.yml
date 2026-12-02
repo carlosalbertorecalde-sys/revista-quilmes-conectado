@@ -1,0 +1,44 @@
+name: QC-006 — verificar integridad de los adjuntos recibidos
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc006-verificar-archivos-recibidos.yml']
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: python3 -m pip install Pillow
+      - name: Leer y comprobar integridad sin mostrar datos privados
+        env:
+          CF_R2_READ: ${{ secrets.QC_CF_R2_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse,base64,io
+          from PIL import Image
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef/r2/buckets/quilmes-conectado-anunciantes-privado/objects"
+          def get(path):
+              with urllib.request.urlopen(urllib.request.Request(base+path,headers={"Authorization":"Bearer "+os.environ["CF_R2_READ"]}),timeout=25) as r:return r.read(10000001)
+          prefix="solicitudes/v2/adjuntos/"
+          d=json.loads(get("?prefix="+urllib.parse.quote(prefix)+"&per_page=5"))
+          assert d["success"] and len(d["result"])==1,"No se pudo identificar el único envío de prueba"
+          key=d["result"][0]["key"]
+          assert key.startswith(prefix)
+          assert len(key)==len(prefix)+36
+          obj=json.loads(get("/"+urllib.parse.quote(key,safe="/")))
+          for kind,limit in [("ad",4000000),("receipt",3000000)]:
+              p=obj[kind];data=base64.b64decode(p["data"],validate=True)
+              assert 0<len(data)<=limit
+              if p["type"]=="application/pdf":
+                  assert kind=="receipt" and data.startswith(b"%PDF-")
+                  print(kind,"PDF válido por cabecera",len(data),flush=True)
+              else:
+                  with Image.open(io.BytesIO(data)) as im:
+                      assert Image.MIME[im.format]==p["type"]
+                      im.verify()
+                  with Image.open(io.BytesIO(data)) as im:
+                      im.load();print(kind,"imagen decodificada",im.format,im.width,im.height,len(data),flush=True)
+          print("CONFIRMADO: los dos adjuntos originales están almacenados y son legibles. No se imprimió ningún contenido ni referencia.",flush=True)
+          PY
