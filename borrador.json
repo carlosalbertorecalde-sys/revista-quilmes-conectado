@@ -1,14 +1,12 @@
 {
-  "_pages": 9,
+  "1": {
+    "name": "file_000000007398820e861c4157c08c17b3",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/778d1018-28ae-47ce-99ab-8354ba6e9685.webp",
+    "contacts": {}
+  },
+  "_pages": 1,
   "_layouts": {
-    "1": 2,
-    "2": 2,
-    "3": 2,
-    "4": 2,
-    "5": 2,
-    "6": 2,
-    "7": 2,
-    "8": 2,
-    "9": 2
-  }
+    "1": 2
+  },
+  "_articles": {}
 }
