@@ -265,6 +265,27 @@ function fixturePdf(){
   assert.equal(Object.values(draft).filter(x=>x?.name==='recovery-one'||x?.name==='recovery-two').length,2);
   await page.locator('#smartClose').click();
   console.log('OK: interruption on second upload, confirmed image reused on retry, atomic draft');
+  // Simulate closing and reopening the selection, then reselect exactly the same files.
+  const reopenBefore=JSON.stringify(draft),reopenWrites=r2Writes;
+  r2InterruptAfter=r2Writes+1;
+  const recoveryFiles=[file('reopen-one.png',h),file('reopen-two.png',h)];
+  await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles(recoveryFiles);
+  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);
+  await page.locator('#smartSave').click();
+  await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Etapa: subir imagen 2 de 2'),{},{timeout:30000});
+  assert.equal(JSON.stringify(draft),reopenBefore);assert.equal(r2Writes,reopenWrites+1);
+  assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem(qcRecoveryKey)).refs));
+  await page.locator('#smartClose').click();await page.locator('#smartOpen').click();
+  await page.locator('#smartFiles').setInputFiles(recoveryFiles);
+  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);
+  await page.locator('#smartSave').click();
+  await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 2 imágenes'),{},{timeout:60000});
+  assert.equal(r2Writes,reopenWrites+2);
+  assert.equal(Object.values(draft).filter(x=>x?.name==='reopen-one'||x?.name==='reopen-two').length,2);
+  assert.equal(await page.evaluate(()=>localStorage.getItem(qcRecoveryKey)),null);
+  await page.locator('#smartClose').click();
+  console.log('OK: closed selection, reselected same files, verified checkpoint and recovered acknowledged upload');
+
  }
  if(testPortal){
   const name='QC_PUBLICIDAD_'+portalItem.id+'.png',hash=require('node:crypto').createHash('sha256').update(v).digest('hex');
@@ -278,6 +299,30 @@ function fixturePdf(){
   assert.equal(portalItem.included,true);const match=Object.entries(draft).find(([k,x])=>x?.requestId===portalItem.id);assert.ok(match);assert.deepEqual(match[1].contacts,portalItem.contacts);assert.equal(draft._layouts[Math.ceil(Number(match[0])/6)],1);
   await page.locator('#smartClose').click();const again=page.waitForEvent('filechooser');await page.locator('#folderOpen').click();await (await again).setFiles([file(name,v)]);await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('solicitudes no disponibles omitidos'));assert.equal(await page.locator('#smartSave').isDisabled(),true);await page.locator('#smartClose').click();
   console.log('OK: hash alterado rechazado; guardado masivo confirmado, contactos persistidos, marcado posterior y reimportación sin duplicados');
+ }
+ if(r2Mode){
+  // Accelerate only the deliberate upload pause and compression in the simulated load test.
+  // Actual selection, hashes, requests, progress, allocation and atomic commit remain exercised.
+  await page.evaluate(()=>{
+   window.qcTestOriginalCompress=compress;
+   window.qcTestOriginalTimeout=window.setTimeout;
+   compress=async()=>new Uint8Array([82,73,70,70,4,0,0,0,87,69,66,80]);
+   window.setTimeout=(fn,ms,...args)=>window.qcTestOriginalTimeout(fn,ms===1250?0:ms,...args);
+  });
+  for(const count of [19,40,500]){
+   const countBefore=Object.keys(draft).filter(k=>/^\d+$/.test(k)).length,writeBefore=r2Writes,commitBefore=commits,publicBefore=JSON.stringify(current);
+   await page.locator('#smartOpen').click();
+   await page.locator('#smartFiles').setInputFiles(Array.from({length:count},(_,i)=>file('load-'+count+'-'+i+'.png',i%2?h:v)));
+   await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled,{},{timeout:60000});
+   await page.locator('#smartSave').click();
+   await page.waitForFunction(n=>document.querySelector('#smartStatus').textContent.includes('Guardadas '+n+' imágenes'),count,{timeout:120000});
+   assert.equal(r2Writes,writeBefore+count);assert.equal(commits,commitBefore+1);
+   assert.equal(Object.keys(draft).filter(k=>/^\d+$/.test(k)).length,countBefore+count);
+   assert.equal(JSON.stringify(current),publicBefore);
+   await page.locator('#smartClose').click();
+   console.log('OK: '+count+' advertisements committed in isolated R2 simulation');
+  }
+  await page.evaluate(()=>{compress=window.qcTestOriginalCompress;window.setTimeout=window.qcTestOriginalTimeout;delete window.qcTestOriginalCompress;delete window.qcTestOriginalTimeout;});
  }
  assert.deepEqual(errors,[]);console.log('OK: browser image batch, mixed PDF, existing ads, preview-origin lock, atomic mock conflict');
  console.log('OK: fill partial, fill empty, schedule guard, reject PDF in ads mode');
