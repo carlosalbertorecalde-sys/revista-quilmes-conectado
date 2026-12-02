@@ -6,8 +6,9 @@ const official='https://revista-quilmes-conectado.pages.dev';
 const api='https://api.github.com/repos/carlosalbertorecalde-sys/revista-quilmes-conectado/';
 const root=process.cwd();
 const r2Mode=process.env.QC_TEST_R2==='1',r2='https://revista-quilmes-r2.carlosalbertorecalde.workers.dev';
-function fixturePdf(){
+function fixturePdf(orientation=null){
  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 500] /Resources << >> /Contents 4 0 R >>','<< /Length 25 >>\nstream\n0 0 1 rg 20 20 90 90 re f\nendstream','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 300] /Resources << >> /Contents 6 0 R >>','<< /Length 25 >>\nstream\n1 0 0 rg 30 30 90 90 re f\nendstream'];
+ if(orientation){objects[1]='<< /Type /Pages /Kids [3 0 R] /Count 1 >>';objects[2]=objects[2].replace('300 500',orientation==='horizontal'?'500 300':'300 500');objects.splice(4);}
  let s='%PDF-1.4\n',offset=[0];for(let i=0;i<objects.length;i++){offset.push(Buffer.byteLength(s));s+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}const xref=Buffer.byteLength(s);s+='xref\n0 '+offset.length+'\n0000000000 65535 f \n'+offset.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offset.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';return Buffer.from(s);
 }
 (async()=>{
@@ -339,7 +340,32 @@ function fixturePdf(){
   }
   await page.evaluate(()=>{compress=window.qcTestOriginalCompress;window.setTimeout=window.qcTestOriginalTimeout;delete window.qcTestOriginalCompress;delete window.qcTestOriginalTimeout;});
  }
+ // QC-014: real PDF conversion in ads, mixed formats, preserved allocation, skipped ZIP.
+ const pdfBefore=JSON.stringify(draft),pubBefore=JSON.stringify(current),pdfCommits=commits;
+ await page.locator('#smartOpen').click();
+ assert.match(await page.locator('#smartFiles').getAttribute('accept'),/application\/pdf/);
+ await page.locator('#smartFiles').setInputFiles([
+  {name:'QC_PUBLICIDAD_pdf-vertical.pdf',mimeType:'application/pdf',buffer:fixturePdf('vertical')},
+  {name:'QC_PUBLICIDAD_pdf-horizontal.pdf',mimeType:'application/pdf',buffer:fixturePdf('horizontal')},
+  file('QC_PUBLICIDAD_pair.png',h),
+  {name:'backup.zip',mimeType:'application/zip',buffer:Buffer.from('PK fixture')}
+ ]);
+ await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled,{},{timeout:60000});
+ assert.match(await page.locator('#smartStatus').innerText(),/1 ZIP omitidos/);
+ assert.equal(await page.evaluate(()=>smartItems.length),3);
+ assert.deepEqual(await page.evaluate(()=>smartItems.map(x=>[x.file.type,x.width>x.height])),[['image/webp',false],['image/webp',true],['image/png',true]]);
+ assert.deepEqual(await page.evaluate(()=>smartPlan.map(x=>[x.layout,x.items.length]).sort((a,b)=>a[0]-b[0])),[[1,1],[2,2]]);
+ await page.evaluate(async()=>{const item=smartItems[0],parts=JSON.parse(item.sourceKey);await importSmartFiles({files:[new File([new Uint8Array(parts[1])],parts[0],{type:'application/pdf',lastModified:parts[2]})]});});
+ assert.equal(await page.evaluate(()=>smartItems.length),3);
+ assert.match(await page.locator('#smartStatus').innerText(),/1 archivos repetidos/);
+ assert.equal(JSON.stringify(draft),pdfBefore);assert.equal(commits,pdfCommits);
+ await page.locator('#smartSave').click();
+ await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 3 imágenes'),{},{timeout:60000});
+ assert.equal(commits,pdfCommits+1);assert.equal(JSON.stringify(current),pubBefore);
+ for(const [name,layout] of [['QC_PUBLICIDAD_pdf-vertical',1],['QC_PUBLICIDAD_pdf-horizontal',2],['QC_PUBLICIDAD_pair',2]]){const entry=Object.entries(draft).find(([k,a])=>a?.name===name);assert.ok(entry,name);assert.equal(draft._layouts[Math.ceil(Number(entry[0])/6)],layout);}
+ await page.locator('#smartClose').click();
+ console.log('OK: QC-014 single-page PDF vertical/horizontal converted to WebP, mixed selection, ZIP and repeat skipped, draft saved only');
  assert.deepEqual(errors,[]);console.log('OK: browser image batch, mixed PDF, existing ads, preview-origin lock, atomic mock conflict');
- console.log('OK: fill partial, fill empty, schedule guard, reject PDF in ads mode');
+ console.log('OK: fill partial, fill empty, schedule guard, reject multi-page PDF in ads mode');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
