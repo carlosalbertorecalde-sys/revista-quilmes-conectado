@@ -28,7 +28,8 @@ function fixturePdf(){
    assert.equal(req.headers().authorization,'Bearer fixture-only');
    if(req.method()==='PATCH'&&url.searchParams.get('bulk')==='1'){const d=req.postDataJSON();assert.equal(d.items.length,1);assert.equal(d.items[0].id,portalItem.id);assert.equal(d.items[0].version,portalItem.updated);portalItem={...portalItem,included:true,updated:'fixture-v3'};return r.fulfill({json:{results:[{id:portalItem.id,ok:true}]}});}
    if(req.method()==='PATCH'){const d=req.postDataJSON();assert.equal(d.version,portalItem.updated);portalItem={...portalItem,payState:d.payState,adState:d.adState,included:d.included,updated:'fixture-v2'};return r.fulfill({json:{ok:true,item:portalItem}});}
-   if(url.searchParams.get('file')==='ad'){assert.equal(url.searchParams.get('ready'),'1');assert.equal(portalItem.payState,'paid');assert.equal(portalItem.adState,'approved');return r.fulfill({contentType:'image/png',body:portalImage});}
+   if(url.searchParams.get('file')==='ad'){if(url.searchParams.get('ready')==='1'){assert.equal(portalItem.payState,'paid');assert.equal(portalItem.adState,'approved')}return r.fulfill({contentType:'image/png',body:portalImage});}
+   if(url.searchParams.get('file')==='receipt'){return portalItem.receiptType==='application/pdf'?r.fulfill({contentType:'application/pdf',body:fixturePdf()}):r.fulfill({contentType:'image/png',body:portalImage});}
    return r.fulfill({json:{items:[portalItem],cursor:null}});
   }
   if(req.url().startsWith(api)){
@@ -127,6 +128,26 @@ function fixturePdf(){
   await merchant.close();
   const previous=JSON.stringify(draft),previousCommits=commits;
   await page.locator('#qaLoad').click();await page.waitForFunction(()=>document.querySelector('#qaList').textContent.includes('Comercio ficticio'));
+  await page.getByRole('button',{name:'Ver publicidad',exact:true}).click();
+  await page.getByRole('dialog',{name:'Publicidad privada'}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('dialog img')?.naturalWidth>0);
+  assert.equal(await page.getByRole('link',{name:'Descargar archivo original'}).count(),1);
+  await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+  assert.equal(await page.getByRole('dialog').count(),0);
+  await page.evaluate(()=>{window.nativeTokenEnabled=true});
+  await page.getByRole('button',{name:'Ver comprobante privado',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('dialog img')?.naturalWidth>0);
+  assert.equal(await page.getByRole('link',{name:'Descargar archivo original'}).count(),0);
+  assert.match(await page.getByRole('dialog').innerText(),/descarga directa en la app requiere una actualización/);
+  await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+  await page.evaluate(()=>{window.nativeTokenEnabled=false});
+  portalItem.receiptType='application/pdf';
+  await page.getByRole('button',{name:'Ver comprobante privado',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('dialog')?.textContent.includes('Página 1 de 2'));
+  await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('dialog')?.textContent.includes('Página 2 de 2'));
+  await page.getByRole('button',{name:'Cerrar',exact:true}).click();portalItem.receiptType='image/png';
+  console.log('OK: vista privada de publicidad y comprobante en WebView, descarga navegador y PDF de dos páginas');
   assert.equal(await page.getByRole('button',{name:'Reintentar guardar en PUBLICIDADES'}).count(),0);
   await page.evaluate(()=>{window.qcNativeExportEnabled=true;window.fixturePrompt=window.prompt;window.prompt=(type,data)=>{if(type!=='QC_EXPORT_AD')throw Error('Unexpected bridge');const v=JSON.parse(data);window.fixtureExport=v;queueMicrotask(()=>window.qcFolderExportResult(v.request,true,''));return 'ACCEPTED'}});
   await page.locator('#qaList select').nth(0).selectOption('paid');
