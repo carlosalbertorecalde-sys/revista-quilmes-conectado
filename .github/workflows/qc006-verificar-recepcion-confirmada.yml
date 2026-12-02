@@ -1,0 +1,66 @@
+name: QC-006 — verificar recepción corregida en producción
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc006-verificar-recepcion-confirmada.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Comprobar versión publicada y protecciones sin crear solicitudes
+        env:
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_R2_READ: ${{ secrets.QC_CF_R2_READ_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os,json,time,urllib.request,urllib.error
+          host="https://revista-quilmes-conectado.pages.dev"
+          api="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          expected="41826dd4d190ac58f3fa89afe895eb01dc50d001"
+          def req(url,token=None,body=None,origin=None):
+              h={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache"}
+              if token:h["Authorization"]="Bearer "+token
+              if body is not None:h["Content-Type"]="application/json"
+              if origin:h["Origin"]=origin
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=h,data=json.dumps(body).encode() if body is not None else None),timeout=20) as r:return r.status,r.read()
+              except urllib.error.HTTPError as e:return e.code,e.read(4096)
+          def cloud(path,token):
+              code,raw=req(api+path,token)
+              assert code==200
+              d=json.loads(raw);assert d["success"]
+              return d["result"]
+          for i in range(20):
+              p=cloud("/pages/projects/revista-quilmes-conectado",os.environ["CF_PAGES"])
+              d=p["canonical_deployment"]
+              if d["deployment_trigger"]["metadata"]["commit_hash"]==expected and d["latest_stage"]["status"]=="success":break
+              time.sleep(5)
+          else:raise RuntimeError("Publicación aún no confirmada")
+          assert p["deployment_configs"]["production"]["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="1"
+          for path,source in [("/anunciantes","anunciantes.html"),("/anunciantes.js?v=recepcion-confirmada-2","anunciantes.js")]:
+              a,b=req(host+path)
+              c,d=req("https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/"+expected+"/"+source)
+              assert a==200 and c==200 and b==d
+              print(source,"publicado, coincide con candidato aprobado",flush=True)
+          assert req(host+"/api/anunciantes?config=1")[0]==200
+          assert req(host+"/api/anunciantes")[0]==401
+          assert req(host+"/api/anunciantes?file=receipt")[0]==401
+          assert req(host+"/api/anunciantes",body={},origin="https://example.invalid")[0]==403
+          code,raw=req(host+"/api/anunciantes",body={},origin=host)
+          assert code==400
+          payload={"person":"QA","business":"QA","phone":"1100000000","edition":"2027-01","format":"full","payment":"receipt","consent":True,"turnstile":"invalid-diagnostic-token"}
+          code,raw=req(host+"/api/anunciantes",body=payload,origin=host)
+          assert code==403 and "Verificación inválida" in json.loads(raw)["error"]
+          b=cloud("/r2/buckets/quilmes-conectado-anunciantes-privado/domains/managed",os.environ["CF_R2_READ"])
+          assert b["enabled"] is False
+          b=cloud("/r2/buckets/quilmes-conectado-anunciantes-privado/domains/custom",os.environ["CF_R2_READ"])
+          assert b["domains"]==[]
+          code,raw=req("https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/monitor/estado",os.environ["MONITOR"])
+          m=json.loads(raw)
+          assert code==200 and m["limite"]==9000000000 and 0<=m["bytes"]<9000000000
+          print("CONFIRMADO: corrección publicada, recepción alcanza Turnstile, accesos privados y cuota conservados. No se realizaron envíos válidos en producción.",flush=True)
+          PY
