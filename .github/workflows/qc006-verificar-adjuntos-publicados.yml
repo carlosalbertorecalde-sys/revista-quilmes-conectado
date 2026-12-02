@@ -18,7 +18,7 @@ jobs:
           import os,json,time,urllib.request,urllib.error
           host="https://revista-quilmes-conectado.pages.dev"
           api="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
-          sha="48eaf46ece374f9917c9070802e78bdc54236aba"
+          sha="be3d7dd5e1320ba4aa492fbcfc0f8ec189744b18"
           def get(url,token=None):
               h={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache"}
               if token:h["Authorization"]="Bearer "+token
@@ -33,7 +33,7 @@ jobs:
               time.sleep(5)
           else:raise RuntimeError("Publicación aún no confirmada")
           assert p["deployment_configs"]["production"]["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="1"
-          for path,source in [("/admin","admin.html"),("/anunciantes-admin.js?v=adjuntos-privados-1","anunciantes-admin.js")]:
+          for path,source in [("/admin","admin.html"),("/anunciantes-admin.js?v=visor-integrado-2","anunciantes-admin.js")]:
               a,b=get(host+path);c,d=get("https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/"+sha+"/"+source)
               assert a==200 and c==200 and b==d,"Archivo publicado no coincide"
               print(source,"publicado y verificado",flush=True)
