@@ -320,7 +320,7 @@ async function qcRecoveryFingerprint(item,layout){
  const hash=await crypto.subtle.digest('SHA-256',await item.file.arrayBuffer());
  return JSON.stringify([item.file.name,item.requestId||'',layout,Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')]);
 }
-// Stable request identity for the same draft, slot, original and compressed content.
+// Stable request identity for the same draft, original, layout and compressed content (independent of shuffled slot).
 // Legacy Workers ignore op; no automatic write retries until deployment is verified.
 async function qcOperationId(context,bytes){
  const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -385,7 +385,7 @@ $('smartSave').onclick=async()=>{
     if(!path){
      const img=await compress(item.file,page.layout,editorial);
      stage='subir imagen '+(n+1)+' de '+smartItems.length;
-     if(QC_R2){const operation=recoveryId?await qcOperationId(JSON.stringify([draft.path,draft.sha,slot,recoveryId]),img):null;path=await subirImagen(img,token,fetch,operation);(item.qcUploaded??={})[cacheKey]=path}else{const blob=await smartGit('git/blobs','POST',{content:bytesToBase64(img),encoding:'base64'});path='anuncios/auto-'+batchId+'-'+slot+'.webp';tree.push({path,mode:'100644',type:'blob',sha:blob.sha})}}next[slot]={name:smartMode==='article'?articleTitle+' · '+(i+1)+'/'+assigned.length:item.name.trim()||'Publicidad '+slot,image:path,...(smartMode==='article'?{}:{contacts:item.contacts||{},...(item.requestId?{requestId:item.requestId}: {})})};
+     if(QC_R2){const operation=recoveryId?await qcOperationId(JSON.stringify([draft.path,draft.sha,recoveryId]),img):null;path=await subirImagen(img,token,fetch,operation);(item.qcUploaded??={})[cacheKey]=path}else{const blob=await smartGit('git/blobs','POST',{content:bytesToBase64(img),encoding:'base64'});path='anuncios/auto-'+batchId+'-'+slot+'.webp';tree.push({path,mode:'100644',type:'blob',sha:blob.sha})}}next[slot]={name:smartMode==='article'?articleTitle+' · '+(i+1)+'/'+assigned.length:item.name.trim()||'Publicidad '+slot,image:path,...(smartMode==='article'?{}:{contacts:item.contacts||{},...(item.requestId?{requestId:item.requestId}: {})})};
     if(recoveryId){checkpoint[recoveryId]=path;checkpointAvailable=qcRecoveryWrite(draft.path,draft.sha,checkpoint)&&checkpointAvailable}
     n++;smartMsg('Imágenes confirmadas: '+n+' de '+smartItems.length+' · Tanda '+Math.ceil(n/10)+' de '+Math.ceil(smartItems.length/10)+(recovered?' · Recuperadas: '+recovered:'')+' · Falta confirmar el borrador.');
     if(n<smartItems.length)await new Promise(r=>setTimeout(r,1250));
