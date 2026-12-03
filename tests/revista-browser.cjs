@@ -259,7 +259,7 @@ function fixturePdf(){
  await page.evaluate(()=>{window.qcNativeFolderEnabled=true;window.qcNativeFolderReady()});
  assert.equal(await page.locator('#folderOpen').isVisible(),true);
  const folderChoice=page.waitForEvent('filechooser');await page.locator('#folderOpen').click();const folder=await folderChoice;
- assert.equal(folder.isMultiple(),true);assert.equal(await page.locator('#smartFolderFiles').getAttribute('accept'),'application/x-qc-publicidades,image/jpeg,image/png,image/webp');
+ assert.equal(folder.isMultiple(),true);assert.equal(await page.locator('#smartFolderFiles').getAttribute('accept'),'application/x-qc-publicidades,application/pdf,.pdf,image/jpeg,image/png,image/webp');
  const beforeFolder=commits;await folder.setFiles(Array.from({length:32},(_,i)=>file('folder-'+i+'.png',i%2?h:v)));
  await page.waitForFunction(()=>document.querySelector('#smartCount').textContent==='32 de 500 imágenes seleccionadas'&&!document.querySelector('#smartSave').disabled);
  assert.equal(await page.locator('#smartPreview img').count(),32);assert.equal(commits,beforeFolder);
