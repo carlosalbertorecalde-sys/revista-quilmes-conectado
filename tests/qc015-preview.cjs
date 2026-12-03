@@ -1,7 +1,21 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('fs');
-const html=fs.readFileSync('admin.html','utf8');const fragment=html.slice(html.indexOf('  // QC-015:'),html.indexOf("  if(smartMode==='fill'&&page.items.length===2)"));
-(async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox']});try{
+const s=fs.readFileSync('admin.html','utf8');
+const fragment=s.slice(s.indexOf('async function compress('),s.indexOf('async function saveManifest'));
+const helper=s.slice(s.indexOf('let qcPreviewObserver='),s.indexOf('function smartRender(){'));
+(async()=>{const browser=await chromium.launch({args:['--no-sandbox']});try{
 const p=await browser.newPage({viewport:{width:390,height:844}});
-const result=await p.evaluate(async ({fragment})=>{document.body.style.cssText='margin:0;box-sizing:border-box';const out=[];for(const [mode,ratios,layout] of [['ads',[[1000,1414]],1],['ads',[[1600,900],[1200,800]],2],['ads',[[1600,900]],2],['article',[[1000,1414]],1],['fill',[[1200,800],[1600,900]],2]]){const page={page:10,layout,items:ratios.map(([width,height],i)=>({width,height,name:'img'+i,url:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><rect width="100%" height="100%" fill="green"/></svg>')}))};const smartMode=mode,manifest={},smartFillSlot=1,section=document.createElement('section');document.body.append(section);const f=new Function('page','smartMode','manifest','smartFillSlot','section',fragment+';section.append(sheet);return {compact,sheet};');const {compact,sheet}=f(page,smartMode,manifest,smartFillSlot,section);await Promise.all([...sheet.querySelectorAll('img')].map(i=>i.decode()));out.push({mode,layout,compact,whiteSpace:sheet.clientHeight-[...sheet.querySelectorAll('img')].reduce((a,i)=>a+i.getBoundingClientRect().height,0),images:[...sheet.querySelectorAll('img')].map(i=>({w:i.getBoundingClientRect().width,h:i.getBoundingClientRect().height,fit:i.style.objectFit})),free:sheet.textContent.includes('Espacio libre')})}return out},{fragment});
-console.log(result);for(const v of result.filter(x=>x.compact)){assert(v.whiteSpace<=5);assert(v.images.every(i=>i.w>0&&i.h>0&&i.fit==='contain'));}assert(result[2].free&&!result[2].compact);assert(!result[3].compact);assert.equal(result[0].compact,true);assert.equal(result[1].compact,true);assert(Math.abs(result[0].images[0].w/result[0].images[0].h-1000/1414)<.01);assert(Math.abs(result[1].images[0].w/result[1].images[0].h-1600/900)<.01);assert(Math.abs(result[1].images[1].w/result[1].images[1].h-1200/800)<.01);assert.equal(result[4].compact,true);console.log('QC-015 5 cases passed');
-}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1})
+await p.route('**/*',r=>r.abort());
+const results=await p.evaluate(async ({fragment,helper})=>{
+ const run=new Function(fragment+'\n'+helper+'\n'+
+ 'async function decodeLocalImage(f){return createImageBitmap(f)};return {qcObserveAdPreview,qcResetAdPreviews,compress}');
+ const api=run(),out=[];
+ for(const [layout,w,h] of [[1,500,700],[2,800,400],[2,800,600],[1,600,600]]){
+ const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle='#2469a0';ctx.fillRect(0,0,w,h);ctx.fillStyle='#efb040';ctx.fillRect(w/4,h/4,w/2,h/2);
+ const f=new File([await new Promise(r=>c.toBlob(r))],'ad.png',{type:'image/png'}),img=document.createElement('img');img.width=100;img.height=100;document.body.append(img);api.qcObserveAdPreview(img,{file:f,name:'ad'},layout);
+ const deadline=Date.now()+10000;while(img.dataset.qcPreview==='pending'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,30));
+ const check=document.createElement('canvas');check.width=img.naturalWidth;check.height=img.naturalHeight;const cc=check.getContext('2d');cc.drawImage(img,0,0);const pixel=[...cc.getImageData(10,10,1,1).data];out.push({layout,width:img.naturalWidth,height:img.naturalHeight,status:img.dataset.qcPreview,pixel});img.remove();
+ }return out;
+},{fragment,helper});
+for(const r of results){assert.equal(r.status,'ready');assert.equal(r.width,1080);assert.equal(r.height,r.layout===1?1920:960);assert(r.pixel.slice(0,3).some(x=>x<230))}
+console.log(JSON.stringify(results));console.log('4 previews passed; network blocked');
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
