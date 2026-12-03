@@ -48,9 +48,17 @@ jobs:
           deployed=0
           cleanup() {
             if [ "$deployed" = 1 ]; then
-              npx --yes wrangler@4.170.0 delete --name "$TEST_NAME" --config "$CFG" --force || {
-                echo "::error::No se pudo retirar el Worker temporal $TEST_NAME"; return 1;
-              }
+              # Delete only the temporary script created by this run; no KV or R2 permissions.
+              endpoint="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$TEST_NAME"
+              code="$(curl --silent --show-error --max-time 30 --output /tmp/qc-delete.json --write-out '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$endpoint")"
+              node --input-type=module - "$code" <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const response=JSON.parse(fs.readFileSync('/tmp/qc-delete.json','utf8'));
+          assert.ok(process.argv[2]==='200' && response.success===true || process.argv[2]==='404' && response.errors?.some(e=>e.code===10090 || e.code===10007));
+          console.log('OK: Worker temporal retirado.');
+          JS
+              deployed=0
             fi
           }
           trap cleanup EXIT
