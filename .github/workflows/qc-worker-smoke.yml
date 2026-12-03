@@ -1,0 +1,76 @@
+name: QC Worker R77 - prueba real aislada
+on:
+  push:
+    branches: [fix/qc-016-carga-recuperable]
+    paths: ['.github/workflows/qc-worker-smoke.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qc-worker-r77-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compilar y comprobar Worker temporal
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '63e748e62304c244f40ea6cbde655bef'
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::No está disponible el secreto de despliegue QC_CF_DEPLOY_TOKEN"
+            exit 1
+          fi
+          export TEST_NAME="qc-r77-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          export CFG="worker-r2/wrangler.smoke.generated.jsonc"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const c=JSON.parse(fs.readFileSync('worker-r2/wrangler.jsonc','utf8'));
+          c.name=process.env.TEST_NAME;
+          c.workers_dev=true;
+          c.preview_urls=false;
+          // No R2 bindings, secrets, routes, cron, or production resources.
+          delete c.r2_buckets;
+          c.triggers={crons:[]};
+          fs.writeFileSync(process.env.CFG,JSON.stringify(c));
+          JS
+          test "$TEST_NAME" = "qc-r77-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          deployed=0
+          cleanup() {
+            if [ "$deployed" = 1 ]; then
+              npx --yes wrangler@4.170.0 delete --name "$TEST_NAME" --config "$CFG" --force || {
+                echo "::error::No se pudo retirar el Worker temporal $TEST_NAME"; return 1;
+              }
+            fi
+          }
+          trap cleanup EXIT
+          npx --yes wrangler@4.170.0 deploy --config "$CFG" --dry-run
+          npx --yes wrangler@4.170.0 deploy --config "$CFG"
+          deployed=1
+          URL="https://$TEST_NAME.carlosalbertorecalde.workers.dev"
+          curl --fail --retry 5 --retry-all-errors --retry-delay 3 --max-time 15 "$URL/health" -o /tmp/qc-health.json
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const data=JSON.parse(fs.readFileSync('/tmp/qc-health.json','utf8'));
+          assert.equal(data.cargasHabilitadas,false);
+          assert.equal(data.vinculacion,false);
+          assert.equal(data.control,true);
+          console.log('OK: Worker real responde, cargas desactivadas, sin R2.');
+          JS
+          code="$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' -X POST "$URL/api/carga")"
+          test "$code" = 503
+          echo "OK: carga bloqueada HTTP 503; no se realizó escritura."
+          cleanup
+          deployed=0
+          trap - EXIT
