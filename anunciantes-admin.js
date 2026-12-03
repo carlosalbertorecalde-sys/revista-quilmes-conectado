@@ -74,7 +74,45 @@ if(Object.keys(item.contacts||{}).length)card.append(node('p','Redes comerciales
 if(item.attachmentsExpired){card.append(node('p','Adjuntos vencidos (60 días). Se conserva el registro administrativo.'))}else{if(item.attachmentsExpireAt){const expiry=new Date(item.attachmentsExpireAt);const days=Math.max(0,Math.ceil((expiry-Date.now())/86400000));card.append(node('p','Adjuntos disponibles hasta '+expiry.toLocaleDateString('es-AR')+' · '+days+' día(s) restantes.'));if(days<=7)card.append(node('p','Atención: vencimiento próximo. Revisá el anuncio y verificá el pago antes del vencimiento.'))}const viewer=node('div');card.append(action('Ver publicidad',()=>viewAttachment(item,'ad',viewer)));if(item.receiptType)card.append(action('Ver comprobante privado',()=>viewAttachment(item,'receipt',viewer)));card.append(viewer);}
 const pay=select([['pending','Pendiente'],['paid','Pago verificado'],['free','Bonificado'],['rejected','Rechazado']],item.payState),ad=select([['pending','Pendiente'],['approved','Aprobada'],['rejected','Rechazada']],item.adState),included=node('input');included.type='checkbox';included.style.width='auto';included.checked=item.included;
 card.append(label('Estado del pago',pay),label('Estado de la publicidad',ad),label('Ya incorporada al borrador (marcar después de guardarla)',included));
-card.append(action('Guardar revisión',async()=>{if(included.checked&&!item.included&&!confirm('¿Confirmás que ya guardaste esta publicidad en el borrador?'))return;const willExport=ad.value==='approved'&&['paid','free'].includes(pay.value)&&!included.checked&&!item.attachmentsExpired;if(willExport&&!window.qcNativeExportEnabled)throw Error('Para aprobar y descargar automáticamente, abrí el administrador en la aplicación Android actualizada.');const r=await api('',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,payState:pay.value,adState:ad.value,included:included.checked,version:item.updated})});const d=await r.json();render(d.item,card);if(willExport){say('Revisión guardada. Guardando en PUBLICIDADES…');try{await qcFolderTransfer.exportAd(d.item);say('Publicidad y enlaces guardados en PUBLICIDADES. No se publicó nada.')}catch(e){say('Revisión guardada; descarga pendiente. '+e.message+' Usá Reintentar guardar en PUBLICIDADES.')}}else say('Revisión guardada. No se publicó nada.')}));
-if(qcFolderTransfer.ready(item)&&!item.attachmentsExpired)card.append(action('Reintentar guardar en PUBLICIDADES',async()=>{say('Guardando en PUBLICIDADES…');await qcFolderTransfer.exportAd(item);say('Publicidad y enlaces guardados en PUBLICIDADES. No se publicó nada.')}));
-if(replace){if(attachmentDialog&&replace.contains(attachmentDialog))closeAttachment();replace.replaceWith(card)}else list.append(card)}
+const reviewStatus=node('p');reviewStatus.className='qcReviewStatus';reviewStatus.setAttribute('role','status');reviewStatus.setAttribute('aria-live','polite');reviewStatus.setAttribute('aria-atomic','true');reviewStatus.style.cssText='display:none;padding:10px 12px;border-radius:10px;margin:8px 0;font-weight:600;overflow-wrap:anywhere';
+function feedback(text,kind='progress',reveal=false){
+ reviewStatus.textContent=text;reviewStatus.style.display='block';
+ reviewStatus.style.backgroundColor=kind==='error'?'#FCE4E4':kind==='success'?'#EAF7EE':'#FFF3CD';
+ reviewStatus.style.color=kind==='error'?'#922222':'#193E2E';say(text);
+ if(reveal&&reviewStatus.isConnected)reviewStatus.scrollIntoView({block:'nearest',behavior:'auto'});
+}
+const save=action('Guardar revisión',async()=>{
+ if(included.checked&&!item.included&&!confirm('¿Confirmás que ya guardaste esta publicidad en el borrador?'))return;
+ const willExport=ad.value==='approved'&&['paid','free'].includes(pay.value)&&!included.checked&&!item.attachmentsExpired;
+ if(willExport&&!window.qcNativeExportEnabled){feedback('Para aprobar y descargar automáticamente, abrí el administrador en la aplicación Android actualizada.','error',true);return}
+ save.disabled=true;if(retry)retry.disabled=true;
+ feedback('Guardando revisión…','progress',true);
+ let result=feedback;
+ try{
+  const r=await api('',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,payState:pay.value,adState:ad.value,included:included.checked,version:item.updated})});
+  const d=await r.json();
+  if(!d.item||d.item.id!==item.id)throw Error('El servidor no confirmó la solicitud correcta.');
+  result=render(d.item,card).feedback;
+  if(willExport){
+   result('Revisión guardada. Guardando en PUBLICIDADES…','progress',true);
+   try{await qcFolderTransfer.exportAd(d.item);result('Publicidad y enlaces guardados en PUBLICIDADES. No se publicó nada.','success',true)}
+   catch(e){result('Revisión guardada; descarga pendiente. '+(e.message||'No se confirmó el archivo.')+' Usá Reintentar guardar en PUBLICIDADES.','error',true)}
+  }else result('Revisión guardada. No se publicó nada.','success',true);
+ }catch(e){result('No se pudo confirmar la revisión. '+(e.message||'Error de conexión.')+' Consultá el estado antes de repetir.','error',true)}
+ finally{save.disabled=false;if(retry)retry.disabled=false}
+});
+card.append(save,reviewStatus);
+let retry=null;
+if(qcFolderTransfer.ready(item)&&!item.attachmentsExpired){
+ retry=action('Reintentar guardar en PUBLICIDADES',async()=>{
+  retry.disabled=true;save.disabled=true;
+  feedback('Guardando en PUBLICIDADES…','progress',true);
+  try{await qcFolderTransfer.exportAd(item);feedback('Publicidad y enlaces guardados en PUBLICIDADES. No se publicó nada.','success',true)}
+  catch(e){feedback('No se confirmó la descarga. '+(e.message||'Error de guardado.'),'error',true)}
+  finally{retry.disabled=false;save.disabled=false}
+ });card.append(retry);
+}
+if(replace){if(attachmentDialog&&replace.contains(attachmentDialog))closeAttachment();replace.replaceWith(card)}else list.append(card);
+return {feedback};
+}
 })();
