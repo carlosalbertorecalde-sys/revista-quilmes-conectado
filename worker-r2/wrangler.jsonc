@@ -1,0 +1,52 @@
+{
+  "name": "revista-quilmes-admin-validacion-local",
+  "main": "src/entrypoint.mjs",
+  "compatibility_date": "2026-11-23",
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": false,
+  "vars": {
+    "QC_ACTIVAR": "0",
+    "QC_MONITOR_ACTIVO": "0",
+    "QC_AVISOS_ACTIVOS": "0",
+    "QC_REVISION_ACTIVA": "0",
+    "QC_LIMPIEZA_AUTOMATICA": "0",
+    "QC_PORTAL_QA": "0",
+    "QC_PORTAL_INTERNO": "0",
+    "QC_CUOTA_CONJUNTA_READY": "0",
+    "QC_PORTAL_ADMIN_READONLY": "0"
+  },
+  "r2_buckets": [
+    {
+      "binding": "QC_IMAGENES",
+      "bucket_name": "quilmes-conectado-pruebas"
+    },
+    {
+      "binding": "QC_ADVERTISERS",
+      "bucket_name": "quilmes-conectado-pruebas"
+    },
+    {
+      "binding": "QC_R2_PRUEBAS",
+      "bucket_name": "quilmes-conectado-pruebas"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QC_CUOTA",
+        "class_name": "CuotaQC"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CuotaQC"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": []
+  }
+}

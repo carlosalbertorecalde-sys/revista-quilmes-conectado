@@ -1,0 +1,25 @@
+name: QC Worker R77 - compilación aislada
+on:
+  pull_request:
+    paths:
+      - 'worker-r2/**'
+      - 'portal-control/**'
+      - '.github/workflows/qc-worker-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test worker-r2/tests/*.test.mjs
+      - run: npx --yes wrangler@4.170.0 deploy --dry-run --config worker-r2/wrangler.jsonc
+        env:
+          WRANGLER_SEND_METRICS: 'false'
