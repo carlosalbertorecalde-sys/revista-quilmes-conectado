@@ -1,0 +1,92 @@
+name: QC R77 - verificar configuracion vigente sin escrituras
+on:
+  push:
+    branches: [maintenance/portal-deposito-privado]
+    paths: ['.github/workflows/qc-r77-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar configuracion y protecciones sin modificar
+        env:
+          CF_WORKER: ${{ secrets.QC_CF_DEPLOY_TOKEN }}
+          CF_PAGES: ${{ secrets.QC_CF_PAGES_TOKEN }}
+          CF_R2_READ: ${{ secrets.QC_CF_R2_READ_TOKEN }}
+          MONITOR: ${{ secrets.QC_MONITOR_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,time,sys,pathlib,hashlib
+          base="https://api.cloudflare.com/client/v4/accounts/63e748e62304c244f40ea6cbde655bef"
+          wbase=base+"/workers/scripts/revista-quilmes-r2"
+          pbase=base+"/pages/projects/revista-quilmes-conectado"
+          bucket=base+"/r2/buckets/quilmes-conectado-anunciantes-privado"
+          host="https://revista-quilmes-conectado.pages.dev"
+          live="https://revista-quilmes-r2.carlosalbertorecalde.workers.dev"
+          def req(url,token=None,method="GET",payload=None,origin=None):
+              h={"User-Agent":"Mozilla/5.0","Accept":"application/json","Cache-Control":"no-cache"}
+              if token:h["Authorization"]="Bearer "+token
+              if payload is not None:h["Content-Type"]="application/json"
+              if origin:h["Origin"]=origin
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=h,method=method,data=json.dumps(payload).encode() if payload is not None else None),timeout=20) as r:return r.status,r.read()
+              except urllib.error.HTTPError as e:return e.code,e.read(4096)
+          def api(url,token,method="GET",payload=None):
+              status,raw=req(url,token,method,payload)
+              if status not in (200,201,202):raise RuntimeError("API "+method+" HTTP "+str(status))
+              d=json.loads(raw)
+              assert d["success"]
+              return d["result"]
+          def w(path,method="GET",payload=None):return api(wbase+path,os.environ["CF_WORKER"],method,payload)
+          def active():
+              d=w("/deployments");ds=d["deployments"] if isinstance(d,dict) else d
+              v=sorted(ds,key=lambda x:x["created_on"],reverse=True)[0]["versions"]
+              assert len(v)==1 and v[0]["percentage"]==100
+              return v[0]["version_id"]
+          def latest():
+              d=w("/versions")
+              return (d["items"] if isinstance(d,dict) else d)[0]["id"]
+          def bindings(ver):return {x["name"]:x for x in w("/versions/"+ver)["resources"]["bindings"]}
+          def pages():
+              p=api(pbase,os.environ["CF_PAGES"])
+              c=p["deployment_configs"]["production"]
+              assert c["env_vars"]["QC_ADVERTISERS_ENABLED"]["value"]=="1" and not c.get("r2_buckets")
+              assert c["services"]["QC_ADVERTISERS_CONTROL"]["entrypoint"]=="PortalAnunciantes"
+              return p["canonical_deployment"]["id"]
+          def privacy():
+              def b(p):return api(bucket+p,os.environ["CF_R2_READ"])
+              assert b("/domains/managed")["enabled"] is False and b("/domains/custom")["domains"]==[]
+              rules=b("/lifecycle")["rules"]
+              assert [x for x in rules if x.get("enabled") and x.get("deleteObjectsTransition")]==[{"id":"qc-adjuntos-60-dias","enabled":True,"conditions":{"prefix":"solicitudes/v2/adjuntos/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":5184000}}}]
+          def protection():
+              code,raw=req(live+"/monitor/estado",os.environ["MONITOR"])
+              assert code==200
+              m=json.loads(raw)
+              assert m["limite"]==9000000000 and 0<=m["bytes"]<9000000000
+              assert req(live+"/monitor/estado")[0]==401
+              for path in ("/portal/put","/portal/get","/qa-portal/put"):
+                  assert req(live+path,method="POST",payload={})[0]==404
+              assert req(host+"/api/anunciantes?config=1")[0]==200
+              assert req(host+"/api/anunciantes")[0]==401
+              assert req(host+"/api/anunciantes?file=receipt")[0]==401
+              assert req(host+"/api/anunciantes",method="POST",payload={},origin="https://example.invalid")[0]==403
+          
+          old="ca655ef2-7814-4203-940d-28f37a20d8ba"
+          assert active()==old and latest()==old,"Version activa o ultima cambio"
+          b=bindings(old)
+          for k,v in {"QC_ACTIVAR":"1","QC_MONITOR_ACTIVO":"1","QC_LIMPIEZA_AUTOMATICA":"1","QC_AVISOS_ACTIVOS":"0","QC_REVISION_ACTIVA":"0","QC_CUOTA_CONJUNTA_READY":"1","QC_PORTAL_INTERNO":"1","QC_PORTAL_QA":"0","QC_PORTAL_ADMIN_READONLY":"1"}.items():assert b[k].get("text")==v,k
+          for k,v in {"QC_IMAGENES":"quilmes-conectado-imagenes","QC_ADVERTISERS":"quilmes-conectado-anunciantes-privado","QC_R2_PRUEBAS":"quilmes-conectado-pruebas"}.items():assert b[k]["bucket_name"]==v,k
+          assert b["QC_CUOTA"]["type"]=="durable_object_namespace"
+          for k in ("QC_MONITOR_SECRET","QC_PREVIEW_SECRET"):assert b[k]["type"]=="secret_text",k
+          privacy();protection();page=pages()
+          status,raw=req(live+"/health")
+          assert status==200 and json.loads(raw)["cargasHabilitadas"]
+          status,raw=req(live+"/monitor/estado",os.environ["MONITOR"])
+          assert status==200
+          m=json.loads(raw)
+          print("R77 PREFLIGHT OK",old,"bytes",m["bytes"],"limite",m["limite"],"bloqueado",m["bloqueado"],"Pages",page,flush=True)
+          print("R77 PREFLIGHT OK: 3 R2, Durable Object, secretos presentes sin valores, privacidad, retencion 60 dias, portal activo, limpieza activa, sin escrituras.",flush=True)
+          
+          PY
