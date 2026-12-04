@@ -159,5 +159,10 @@
   },
   "_articles": {},
   "_editionId": "cd019806-0e2e-4e1b-b3dd-25df9c536a92",
-  "_publishAt": "2026-12-04T00:00:00-03:00"
+  "_publishAt": "2026-12-04T00:00:00-03:00",
+  "_cover": {
+    "month": "2026-12",
+    "autoImage": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/a413ad7e-2546-42e2-8c15-d613e8d04cb7.webp",
+    "overrideImage": ""
+  }
 }
