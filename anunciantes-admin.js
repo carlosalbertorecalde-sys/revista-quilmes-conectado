@@ -14,6 +14,15 @@ function label(text,control){const n=node('label',text);n.append(control);return
 function clear(){closeAttachment();list.replaceChildren();cursor=null;next.hidden=true}
 async function load(append=false){if(!append)clear();const r=await api(cursor?'?cursor='+encodeURIComponent(cursor):''),d=await r.json();for(const item of d.items)render(item);cursor=d.cursor;next.hidden=!cursor;say(!list.children.length?'No hay solicitudes.':'Solicitudes cargadas. Los comprobantes no son públicos.')}
 get('qaLoad').onclick=()=>run(()=>load(false));next.onclick=()=>run(()=>load(true));
+let directLoaded=false;
+window.qcOpenAdvertisers=()=>{
+ if(location.hash!=='#solicitudes-anunciantes')return;
+ root.scrollIntoView({block:'start',behavior:'auto'});
+ if(connected&&!directLoaded&&!busy){directLoaded=true;run(()=>load(false))}
+};
+window.addEventListener('load',()=>window.qcOpenAdvertisers());
+window.addEventListener('hashchange',()=>{directLoaded=false;window.qcOpenAdvertisers()});
+
 get('forgetToken')?.addEventListener('click',()=>{clear();say('Sesión cerrada.')});get('connect')?.addEventListener('click',()=>{clear();say('')});
 function safeFileName(business,id,mime){const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[mime];if(!ext)throw Error('Formato no permitido.');return business.replace(/[\\/:*?"<>|]/g,'_').slice(0,70)+'-'+id.slice(0,8)+'.'+ext}
 async function file(item,kind,onlyReady=false){const r=await api('?id='+encodeURIComponent(item.id)+'&file='+kind+(onlyReady?'&ready=1':''));const blob=await r.blob();return new File([blob],safeFileName(kind==='ad'?item.business:'comprobante',item.id,blob.type),{type:blob.type})}
