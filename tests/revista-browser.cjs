@@ -56,10 +56,12 @@ function fixturePdf(){
    if(p.startsWith('/imagenes/'))return r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j9XcAAAAASUVORK5CYII=','base64')});
    assert.equal(req.headers().authorization,'Bearer fixture-only');
    let out,status=200;
-   if(p==='/api/carga'&&method==='POST'){
+   if(p==='/api/capacidades'&&method==='GET'){
+    out={ok:true,idempotenciaCarga:1};
+   }else if(p==='/api/carga'&&method==='POST'){
     assert.equal(req.headers()['content-type'],'image/webp');
     if(r2Blocked){status=507;out={ok:false};}
-    else{const key='qc/00000000-0000-4000-8000-'+String(++r2Writes).padStart(12,'0')+'.webp';r2Keys.add(key);assert.ok(req.postDataBuffer().length>=12);out={ok:true,key};status=201;}
+    else{const op=url.searchParams.get('op');if(op!==null)assert.match(op,/^[a-f0-9]{64}$/);const key=op===null?'qc/00000000-0000-4000-8000-'+String(r2Writes+1).padStart(12,'0')+'.webp':'qc/'+[op.slice(0,8),op.slice(8,12),op.slice(12,16),op.slice(16,20),op.slice(20,32)].join('-')+'.webp';assert.ok(req.postDataBuffer().length>=12);if(!r2Keys.has(key)){r2Writes++;r2Keys.add(key);status=201;}out={ok:true,key};}
    }else if(p==='/api/vista'&&method==='POST'){
     out={};for(const k of req.postDataJSON()){assert.ok(r2Keys.has(k));out[k]=r2+'/imagenes/'+k+'?exp=9999999999&sig='+'a'.repeat(64);}
    }else if(p==='/api/confirmar'&&method==='POST'){
