@@ -82,7 +82,48 @@
     "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/3ab9e38a-d896-a3e9-5e4a-52700c3e644d.webp",
     "contacts": {}
   },
-  "_pages": 13,
+  "79": {
+    "name": "file_000000002d98820ea789a771dd826c0b",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/2eb0fb0a-d18e-47b3-36e5-144fb1fc71f7.webp",
+    "contacts": {}
+  },
+  "80": {
+    "name": "file_000000009524820e91b9c0ba945a9dd9",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/e260c0e5-e7a6-a12f-4548-047849b383b9.webp",
+    "contacts": {}
+  },
+  "85": {
+    "name": "El cafe",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/ada542a4-0ccc-c82d-f2e9-e4c766f6c405.webp",
+    "contacts": {},
+    "requestId": "456f3d5f-3b2f-4487-bb24-a963b0251751"
+  },
+  "86": {
+    "name": "file_0000000042b0820ea6c098b412717386",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/0fa4d686-0a5d-a0ef-9a76-cf244bf9a857.webp",
+    "contacts": {}
+  },
+  "91": {
+    "name": "QC_PUBLICIDAD_PRUEBA_AUTOMATICA_02",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/cf91366b-8bb7-b378-a095-5278f61a1d00.webp",
+    "contacts": {}
+  },
+  "97": {
+    "name": "QC_PUBLICIDAD_PRUEBA_01",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/d442d44b-05fd-a44b-20b9-dbe22b7c42c3.webp",
+    "contacts": {}
+  },
+  "103": {
+    "name": "file_00000000eb94820eb40ba751c492b647",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/413d42fc-41da-f943-9e9f-a7ef608bc5a6.webp",
+    "contacts": {}
+  },
+  "109": {
+    "name": "file_00000000544c820eb6e88c6aec7e58c7",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/0777c931-1070-6d08-047e-dcf43567289f.webp",
+    "contacts": {}
+  },
+  "_pages": 19,
   "_layouts": {
     "1": 2,
     "2": 2,
@@ -96,7 +137,13 @@
     "10": 2,
     "11": 1,
     "12": 1,
-    "13": 1
+    "13": 1,
+    "14": 2,
+    "15": 2,
+    "16": 1,
+    "17": 1,
+    "18": 1,
+    "19": 1
   },
   "_articles": {}
 }
