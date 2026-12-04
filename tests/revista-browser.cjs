@@ -122,7 +122,8 @@ function fixturePdf(){
   assert.equal(portalSubmission,null,'Replacing receipt must not send');
   assert.equal(await merchant.locator('#send').getAttribute('type'),'button');
   await merchant.locator('#send').click();
-  await merchant.waitForFunction(()=>document.querySelector('#status').textContent.includes('Solicitud recibida'));
+  await merchant.waitForFunction(()=>!document.querySelector('#receiptSuccess').hidden && !!document.querySelector('#successReference').textContent);
+  assert.equal(await merchant.locator('#successReference').innerText(),portalItem.id);
   assert.equal(portalSubmission.business,'Comercio ficticio');assert.deepEqual(portalSubmission.contacts,{facebook:'Comercio.QC',whatsapp:'5491144440000',instagram:'comercio'});assert.equal(portalSubmission.payment,'receipt');assert.equal(portalSubmission.consent,true);assert.equal(portalSubmission.ad.type,'image/png');assert.equal(portalSubmission.receipt.type,'image/png');
   console.log('OK: comprobante seleccionado y reemplazado, Enter y submit implícito no envían; solo el clic explícito envía');
   await merchant.close();
@@ -183,7 +184,7 @@ function fixturePdf(){
  assert.match(await page.locator('#smartStatus').innerText(),/3 imágenes.*2 horizontales.*1 verticales.*2 páginas/);
  assert.equal(await page.locator('#smartFiles').evaluate(e=>e.files.length),1);assert.match(await page.locator('#smartCount').innerText(),/3 de 500/);assert.equal(await page.locator('#smartPreview img').count(),3);console.log('OK: inline mobile panel, image decoder fallback, retained file selection');
  await page.locator('#smartFiles').setInputFiles([{name:'bad.png',mimeType:'image/png',buffer:Buffer.from('invalid')}]);await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Se conservaron 3 imágenes anteriores'));assert.match(await page.locator('#smartCount').innerText(),/3 de 500/);assert.equal(await page.locator('#smartPreview img').count(),3);console.log('OK: direct chooser, accumulated batches, rollback invalid batch, folded manual tools');
- await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 3 imágenes'),{},{timeout:30000});
+ await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').classList.contains('qc-save-success')&&document.querySelector('#smartStatus').textContent.includes('3 imágenes guardadas. Total de la revista:'),{},{timeout:30000});
  assert.equal(draft[1].name,'Existing');assert.equal(draft[7].name,'Keep');assert.equal(Object.keys(draft).filter(k=>/^\d+$/.test(k)).length,5);assert.deepEqual(current,{_pages:2,_layouts:{1:1}});
  await page.locator('#smartClose').click();
  assert.equal(await page.locator('#smartDialog').isVisible(),false);assert.equal(await page.locator('#edition').isVisible(),true);await page.evaluate(()=>{window.createImageBitmap=window.fixtureDecode;delete window.fixtureDecode});
@@ -191,7 +192,7 @@ function fixturePdf(){
  await page.locator('#smartFiles').setInputFiles([{name:'report.pdf',mimeType:'application/pdf',buffer:fixturePdf()},file('extra.png',v)]);
  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled,{},{timeout:60000});
  assert.match(await page.locator('#smartStatus').innerText(),/páginas 7 a 9/);
- await page.locator('#articleTitle').fill('Fixture report');await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 3 imágenes'),{},{timeout:30000});
+ await page.locator('#articleTitle').fill('Fixture report');await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').classList.contains('qc-save-success')&&document.querySelector('#smartStatus').textContent.includes('3 imágenes guardadas. Total de la revista:'),{},{timeout:30000});
  assert.equal(Object.values(draft._articles)[0].count,3);assert.equal(draft._layouts[7],1);assert.equal(draft._layouts[9],1);
  await page.locator('#smartClose').click();
  await page.locator('#smartOpen').click();await page.locator('#smartFiles').setInputFiles([file('conflict.png',v)]);await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);
@@ -203,7 +204,7 @@ function fixturePdf(){
  await page.locator('#smartFiles').setInputFiles([file('fill-bottom.png',h)]);
  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);
  await page.locator('#smartSave').click();
- await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 1 imágenes'),{},{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('#smartStatus').classList.contains('qc-save-success')&&document.querySelector('#smartStatus').textContent.includes('1 imágenes guardadas. Total de la revista:'),{},{timeout:30000});
  assert.equal(draft[7].name,'Keep');assert.equal(draft[8].name,'fill-bottom');
  await page.locator('#smartClose').click();
  await page.locator('#emptyPageSelect').selectOption('5');
@@ -211,7 +212,7 @@ function fixturePdf(){
  await page.locator('#smartFiles').setInputFiles([file('full-page.png',v)]);
  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);
  await page.locator('#smartSave').click();
- await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 1 imágenes'),{},{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('#smartStatus').classList.contains('qc-save-success')&&document.querySelector('#smartStatus').textContent.includes('1 imágenes guardadas. Total de la revista:'),{},{timeout:30000});
  assert.equal(draft._layouts[5],1);assert.equal(draft[25].name,'full-page');
  await page.locator('#smartClose').click();
  const beforeSchedule=commits;
@@ -249,7 +250,7 @@ function fixturePdf(){
  const reservedPlan=await page.evaluate(()=>allocatePages({_pages:5,_reservedPages:[2,3]},Array.from({length:4},()=>({layout:1,items:[{}]}))).map(p=>p.page));
  assert.deepEqual(reservedPlan,[1,4,5,6]);
  await page.locator('#emptyPageSelect').selectOption('12');await page.locator('#emptyFill').click();await page.locator('#smartFiles').setInputFiles([file('reserved-fill.png',v)]);
- await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 1 imágenes'));
+ await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').classList.contains('qc-save-success')&&document.querySelector('#smartStatus').textContent.includes('1 imágenes guardadas. Total de la revista:'));
  assert.equal(draft[67].name,'reserved-fill');assert.deepEqual(draft._reservedPages,[13]);await page.locator('#smartClose').click();
  await page.locator('#quickDeletePage').selectOption('12');await page.locator('#quickDelete').click();
  await page.waitForFunction(()=>document.querySelector('#quickDeleteStatus').textContent.includes('Página 12 eliminada'));
@@ -294,7 +295,7 @@ function fixturePdf(){
   await page.evaluate(({name,id,hash})=>window.qcFolderSetMetadata({[name]:{id,sha256:hash}}),{name,id:portalItem.id,hash});
   const goodChoice=page.waitForEvent('filechooser');await page.locator('#folderOpen').click();await (await goodChoice).setFiles([file(name,v),file('qc-batch-one.png',h),file('qc-batch-two.png',h)]);
   await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled&&document.querySelector('#smartCount').textContent.startsWith('3 de'));
-  await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('Guardadas 3 imágenes'),{},{timeout:30000});
+  await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').classList.contains('qc-save-success')&&document.querySelector('#smartStatus').textContent.includes('3 imágenes guardadas. Total de la revista:'),{},{timeout:30000});
   assert.equal(portalItem.included,true);const match=Object.entries(draft).find(([k,x])=>x?.requestId===portalItem.id);assert.ok(match);assert.deepEqual(match[1].contacts,portalItem.contacts);assert.equal(draft._layouts[Math.ceil(Number(match[0])/6)],1);
   await page.locator('#smartClose').click();const again=page.waitForEvent('filechooser');await page.locator('#folderOpen').click();await (await again).setFiles([file(name,v)]);await page.waitForFunction(()=>document.querySelector('#smartStatus').textContent.includes('solicitudes no disponibles omitidos'));assert.equal(await page.locator('#smartSave').isDisabled(),true);await page.locator('#smartClose').click();
   console.log('OK: hash alterado rechazado; guardado masivo confirmado, contactos persistidos, marcado posterior y reimportación sin duplicados');
