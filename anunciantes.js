@@ -30,8 +30,9 @@ el('send').addEventListener('click',async event=>{
   try{posted=true;r=await fetch('./api/anunciantes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});data=await r.json()}finally{clearTimeout(timer)}
   if(!r.ok||!data.ok){posted=false;throw Error(data.error||'No se confirmó el envío. (HTTP '+r.status+')')}
   if(typeof data.id!=='string'||!data.id)throw Error('El servidor no confirmó una referencia.');
-  completed=true;form.hidden=true;message('Solicitud recibida. Guardá este número de referencia: '+data.id+'. La administración revisará tu publicidad y el pago.',true);
+  completed=true;form.hidden=true;status.hidden=true;el('successReference').textContent=data.id;const receiptSuccess=el('receiptSuccess');receiptSuccess.hidden=false;receiptSuccess.focus({preventScroll:true});receiptSuccess.scrollIntoView({block:'start',behavior:'auto'});
  }catch(e){message(posted?'No se confirmó la recepción (QC-RED). Consultá con la administración antes de repetir el envío. Los archivos siguen seleccionados.':(e.message||'No se pudo enviar.')+' Los archivos siguen seleccionados.',true)}
  finally{busy=false;ready()}
 });
+el('successAccept').addEventListener('click',()=>location.assign('./'));
 start();
