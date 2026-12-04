@@ -54,7 +54,35 @@
     "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/a413ad7e-2546-42e2-8c15-d613e8d04cb7.webp",
     "contacts": {}
   },
-  "_pages": 9,
+  "55": {
+    "name": "La zapateta",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/cf074cb9-c0ea-b3b5-989b-a4ec2a70fd69.webp",
+    "contacts": {
+      "whatsapp": "5491150957211"
+    },
+    "requestId": "7ac1e5b2-115d-4c9a-ac3e-2b90d1429ab0"
+  },
+  "56": {
+    "name": "PUBLICIDAD_PARA_REVISION_456f3d5f-3b2f-4487-bb24-a963b0251751",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/10328747-ffe2-1f5c-555d-a6bfa5a74042.webp",
+    "contacts": {}
+  },
+  "61": {
+    "name": "QC_PUBLICIDAD_PRUEBA_01",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/997cdb85-23f8-1006-7761-faf8c65e2d3b.webp",
+    "contacts": {}
+  },
+  "67": {
+    "name": "Quilmes_Cerveceria_03",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/98403c75-2bce-700a-46f6-70fea69c9224.webp",
+    "contacts": {}
+  },
+  "73": {
+    "name": "file_0000000028ec820eb4d90634953f203c",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/3ab9e38a-d896-a3e9-5e4a-52700c3e644d.webp",
+    "contacts": {}
+  },
+  "_pages": 13,
   "_layouts": {
     "1": 2,
     "2": 2,
@@ -64,7 +92,11 @@
     "6": 1,
     "7": 1,
     "8": 1,
-    "9": 1
+    "9": 1,
+    "10": 2,
+    "11": 1,
+    "12": 1,
+    "13": 1
   },
   "_articles": {}
 }
