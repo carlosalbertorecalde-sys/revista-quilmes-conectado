@@ -2,10 +2,10 @@ name: QC miniaturas de Inicio (200 KB)
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 3,15 * * *'
   push:
     branches: [main]
-    paths: ['anuncios.json','borrador.json']
+    paths: ['anuncios.json','borrador.json','scripts/qc_home_preview.py','.github/workflows/qc-home-preview.yml']
 permissions:
   contents: write
 concurrency:
