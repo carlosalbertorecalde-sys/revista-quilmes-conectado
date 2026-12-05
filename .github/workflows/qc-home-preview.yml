@@ -1,0 +1,39 @@
+name: QC miniaturas de Inicio (200 KB)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+  push:
+    branches: [main]
+    paths: ['anuncios.json','borrador.json']
+permissions:
+  contents: write
+concurrency:
+  group: qc-home-preview-main
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Pillow==11.3.0
+      - name: Test de seguridad y tamaño
+        run: python -m unittest discover -s scripts -p test_qc_home_preview.py
+      - name: Generar solo edición activa
+        run: python scripts/qc_home_preview.py
+      - name: Guardar paquete validado
+        run: |
+          test "$(wc -c < qc-home-preview.json)" -le 200000
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- qc-home-preview.json
+          git diff --cached --quiet && exit 0
+          git commit -m "QC: actualizar miniaturas de edición publicada"
+          git push origin HEAD:main
