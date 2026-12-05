@@ -577,7 +577,7 @@ $("homeCoverSave").onclick=async()=>{
 };
 
 window.addEventListener("load",async()=>{if(!BRANCH||window.nativeTokenEnabled||connected||qcConnecting)return;try{const saved=await window.qcSessionVault.read();if(!saved||window.nativeTokenEnabled||connected||qcConnecting)return;qcSaved=true;$('rememberToken').checked=true;$('forgetToken').hidden=false;await qcConnect(saved,true)}catch{status("No se pudo recuperar la sesión guardada. Ingresá el token manualmente.");}});
-</script><script src="./anunciantes-admin.js?v=qc006-r94" defer>
+
 $('qcMonitorTestButton').onclick=async()=>{
  const b=$('qcMonitorTestButton'),out=$('qcMonitorTestResult'),msg=$('qcMonitorTestStatus');
  out.hidden=true;out.textContent='';
@@ -595,4 +595,4 @@ $('qcMonitorTestButton').onclick=async()=>{
  }catch(e){msg.textContent='No se pudo consultar el monitor. '+(e.message||'Error de conexión')}
  finally{b.disabled=false}
 };
-</script></body></html>
+</script><script src="./anunciantes-admin.js?v=qc006-r94" defer></script></body></html>
