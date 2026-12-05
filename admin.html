@@ -591,6 +591,7 @@ $('qcMonitorTestButton').onclick=async()=>{
   const mb=k=>Number.isSafeInteger(d[k])&&d[k]>=0?(d[k]/1e6).toLocaleString('es-AR',{maximumFractionDigits:3})+' MB':'No disponible';
   const metrics=[['Workers · hoy',n('workersToday')],['R2 · almacenamiento',mb('storageBytes')],['R2 · lecturas hoy',n('readsToday')],['R2 · lecturas mes',n('readsMonth')],['R2 · escrituras hoy',n('writesToday')],['R2 · escrituras mes',n('writesMonth')],['R2 · transferencia hoy',mb('downloadToday')],['R2 · transferencia 7 días',mb('downloadWeek')],['R2 · transferencia mes',mb('downloadMonth')]];
   out.textContent=metrics.map(([k,v])=>k+': '+v).join('\n')+'\nConsulta: '+(typeof d.updatedAt==='string'?d.updatedAt:'No disponible');
+  if(d.diagnostics&&typeof d.diagnostics==='object'){out.textContent+='\n\nDiagnóstico: '+Object.entries(d.diagnostics).filter(([k,v])=>['workersInvocationsAdaptive','r2OperationsAdaptiveGroups','r2BandwidthUsageAdaptiveGroups'].includes(k)&&typeof v==='string').map(([k,v])=>k+': '+v.slice(0,100)).join('\n');}
   out.hidden=false;msg.textContent=metrics.every(([,v])=>v!=='No disponible')?'Consulta recibida: todos los indicadores disponibles.':'Consulta recibida: algunos indicadores no están disponibles; no se reemplazaron por cero.';
  }catch(e){msg.textContent='No se pudo consultar el monitor. '+(e.message||'Error de conexión')}
  finally{b.disabled=false}
