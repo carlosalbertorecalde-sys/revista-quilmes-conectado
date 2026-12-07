@@ -1,168 +1,28 @@
 {
-  "1": {
-    "name": "file_000000007398820e861c4157c08c17b3",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/778d1018-28ae-47ce-99ab-8354ba6e9685.webp",
-    "contacts": {}
-  },
-  "7": {
-    "name": "file_00000000c148820e85bee0c8f513fd0e",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/9cdb041f-cf60-46ab-bf67-bf3891ea4743.webp",
-    "contacts": {}
-  },
-  "8": {
-    "name": "64cc216532e5414c411d6e988af08ec43f6b30ffbeb32bf1b733ebea7bf1fc11",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/fe5b0271-9096-475c-b879-9ff347614472.webp",
-    "contacts": {}
-  },
-  "13": {
-    "name": "file_000000007398820e861c4157c08c17b3",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/1a541d16-da95-41b7-97d6-de4ca44ba937.webp",
-    "contacts": {}
-  },
-  "14": {
-    "name": "file_00000000c148820e85bee0c8f513fd0e(1)",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/853a05e7-4e93-4985-a917-90aac2a36e97.webp",
-    "contacts": {}
-  },
-  "19": {
-    "name": "file_0000000072b4820e8081aff951582e14",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/f5e43dcf-106a-4d6a-a4fd-a9ad44126f92.webp",
-    "contacts": {}
-  },
-  "25": {
-    "name": "file_00000000dd28820e803c14d2d82159b4",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/ac89cce4-c0b1-4091-a9b3-b9f4205e0f50.webp",
-    "contacts": {}
-  },
-  "31": {
-    "name": "1795259392187",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/bbf5ceee-bc06-49ce-a882-ec6224de07db.webp",
-    "contacts": {}
-  },
-  "37": {
-    "name": "file_000000002430820ea00acdecb10688f9",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/3c2834d0-175b-4253-9ea5-bdb5cf358efd.webp",
-    "contacts": {}
-  },
-  "43": {
-    "name": "file_0000000029a4820e938340ffce5814cb",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/62180f77-d2ff-4c26-8be5-61e98b98d035.webp",
-    "contacts": {}
-  },
-  "49": {
-    "name": "1795740364480",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/a413ad7e-2546-42e2-8c15-d613e8d04cb7.webp",
-    "contacts": {}
-  },
-  "55": {
-    "name": "La zapateta",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/cf074cb9-c0ea-b3b5-989b-a4ec2a70fd69.webp",
-    "contacts": {
-      "whatsapp": "5491150957211"
-    },
-    "requestId": "7ac1e5b2-115d-4c9a-ac3e-2b90d1429ab0"
-  },
-  "56": {
-    "name": "PUBLICIDAD_PARA_REVISION_456f3d5f-3b2f-4487-bb24-a963b0251751",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/10328747-ffe2-1f5c-555d-a6bfa5a74042.webp",
-    "contacts": {}
-  },
-  "61": {
-    "name": "QC_PUBLICIDAD_PRUEBA_01",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/997cdb85-23f8-1006-7761-faf8c65e2d3b.webp",
-    "contacts": {}
-  },
-  "67": {
-    "name": "Quilmes_Cerveceria_03",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/98403c75-2bce-700a-46f6-70fea69c9224.webp",
-    "contacts": {}
-  },
-  "73": {
-    "name": "file_0000000028ec820eb4d90634953f203c",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/3ab9e38a-d896-a3e9-5e4a-52700c3e644d.webp",
-    "contacts": {}
-  },
-  "79": {
-    "name": "file_000000002d98820ea789a771dd826c0b",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/2eb0fb0a-d18e-47b3-36e5-144fb1fc71f7.webp",
-    "contacts": {}
-  },
-  "80": {
-    "name": "file_000000009524820e91b9c0ba945a9dd9",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/e260c0e5-e7a6-a12f-4548-047849b383b9.webp",
-    "contacts": {}
-  },
-  "85": {
-    "name": "El cafe",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/ada542a4-0ccc-c82d-f2e9-e4c766f6c405.webp",
-    "contacts": {},
-    "requestId": "456f3d5f-3b2f-4487-bb24-a963b0251751"
-  },
-  "86": {
-    "name": "file_0000000042b0820ea6c098b412717386",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/0fa4d686-0a5d-a0ef-9a76-cf244bf9a857.webp",
-    "contacts": {}
-  },
-  "91": {
-    "name": "QC_PUBLICIDAD_PRUEBA_AUTOMATICA_02",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/cf91366b-8bb7-b378-a095-5278f61a1d00.webp",
-    "contacts": {}
-  },
-  "97": {
-    "name": "QC_PUBLICIDAD_PRUEBA_01",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/d442d44b-05fd-a44b-20b9-dbe22b7c42c3.webp",
-    "contacts": {}
-  },
-  "103": {
-    "name": "file_00000000eb94820eb40ba751c492b647",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/413d42fc-41da-f943-9e9f-a7ef608bc5a6.webp",
-    "contacts": {}
-  },
-  "109": {
-    "name": "file_00000000544c820eb6e88c6aec7e58c7",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/0777c931-1070-6d08-047e-dcf43567289f.webp",
-    "contacts": {}
-  },
-  "115": {
-    "name": "FB_IMG_1796416033216",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/5cc3d2e4-e26a-d4eb-4226-12808d8d7f54.webp",
-    "contacts": {}
-  },
-  "121": {
-    "name": "file_00000000ece4820e874acac84ae12603",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/483d72e6-9a61-36b7-273b-78af40f77fbf.webp",
-    "contacts": {}
-  },
   "_pages": 21,
   "_layouts": {
     "1": 2,
     "2": 2,
     "3": 2,
-    "4": 1,
-    "5": 1,
-    "6": 1,
-    "7": 1,
-    "8": 1,
-    "9": 1,
+    "4": 2,
+    "5": 2,
+    "6": 2,
+    "7": 2,
+    "8": 2,
+    "9": 2,
     "10": 2,
-    "11": 1,
-    "12": 1,
-    "13": 1,
+    "11": 2,
+    "12": 2,
+    "13": 2,
     "14": 2,
     "15": 2,
-    "16": 1,
-    "17": 1,
-    "18": 1,
-    "19": 1,
+    "16": 2,
+    "17": 2,
+    "18": 2,
+    "19": 2,
     "20": 2,
-    "21": 1
+    "21": 2
   },
-  "_articles": {},
   "_editionId": "cd019806-0e2e-4e1b-b3dd-25df9c536a92",
-  "_publishAt": "2026-12-04T00:00:00-03:00",
-  "_cover": {
-    "month": "2026-12",
-    "autoImage": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/a413ad7e-2546-42e2-8c15-d613e8d04cb7.webp",
-    "overrideImage": ""
-  }
+  "_publishAt": "2026-12-04T00:00:00-03:00"
 }
