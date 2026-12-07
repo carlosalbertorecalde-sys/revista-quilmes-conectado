@@ -1,18 +1,7 @@
 {
-  "1": {
-    "name": "Portada de la revista · 1/1",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/6b40b771-8374-4d37-a5e5-46eb6856b3d1.webp"
-  },
   "_pages": 1,
   "_layouts": {
-    "1": 1
+    "1": 2
   },
-  "_draftReady": true,
-  "_articles": {
-    "97bfe0ff-69d1-4375-90c7-27b5559727aa": {
-      "title": "Portada de la revista",
-      "start": 1,
-      "count": 1
-    }
-  }
+  "_draftReady": true
 }
