@@ -1,7 +1,10 @@
 {
-  "_pages": 1,
+  "_pages": 17,
   "_layouts": {
     "1": 2
   },
-  "_draftReady": true
+  "_draftReady": true,
+  "_reservedPages": [
+    17
+  ]
 }
