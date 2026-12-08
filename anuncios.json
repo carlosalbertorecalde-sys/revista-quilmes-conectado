@@ -1,12 +1,6 @@
 {
-  "1": {
-    "name": "Portada de la revists · 1/1",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/0f89bebf-edc7-46ed-9888-26a84e294e6a.webp"
-  },
   "_pages": 32,
-  "_layouts": {
-    "1": 1
-  },
+  "_layouts": {},
   "_draftReady": true,
   "_reservedPages": [
     3,
@@ -26,11 +20,5 @@
     31,
     32
   ],
-  "_articles": {
-    "31c4f43b-9574-41e9-bad2-7cd9b2088721": {
-      "title": "Portada de la revists",
-      "start": 1,
-      "count": 1
-    }
-  }
+  "_articles": {}
 }
