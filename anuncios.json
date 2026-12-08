@@ -1,13 +1,7 @@
 {
-  "1": {
-    "name": "file_0000000000fc820ea437482591e16f71",
-    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/ce50e51d-8b03-0cbb-9c2f-faf818e07440.webp",
-    "contacts": {}
-  },
   "_pages": 1,
   "_layouts": {
     "1": 2
   },
-  "_draftReady": true,
-  "_articles": {}
+  "_draftReady": true
 }
