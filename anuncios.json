@@ -35,6 +35,38 @@
     "name": "Iglesia lourdes · 8/8",
     "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/562af3f0-a807-44e6-bd67-2a3823b82a04.webp"
   },
+  "145": {
+    "name": "Cerveceria quilmes · 1/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/61550a25-0ab6-4c6a-932b-32bc2a0a9589.webp"
+  },
+  "151": {
+    "name": "Cerveceria quilmes · 2/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/50f99ea9-326b-457a-81d9-4d493bfe2994.webp"
+  },
+  "157": {
+    "name": "Cerveceria quilmes · 3/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/126d9ed9-079e-4ea0-97de-afb71b672c6f.webp"
+  },
+  "163": {
+    "name": "Cerveceria quilmes · 4/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/497db774-c84a-422f-9f1e-cfe3e4a4fd66.webp"
+  },
+  "169": {
+    "name": "Cerveceria quilmes · 5/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/3bf1f69d-5f3c-4640-bd5f-50343ee63445.webp"
+  },
+  "175": {
+    "name": "Cerveceria quilmes · 6/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/e3a45011-bc9c-4294-82a2-30ea2980c83c.webp"
+  },
+  "181": {
+    "name": "Cerveceria quilmes · 7/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/89de73c1-0bfb-4ddc-b994-b4fbc0e57caf.webp"
+  },
+  "187": {
+    "name": "Cerveceria quilmes · 8/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/3b5c2b4b-0ab6-466b-92c7-b3b5b501bc6d.webp"
+  },
   "_pages": 32,
   "_layouts": {
     "1": 1,
@@ -45,19 +77,17 @@
     "7": 1,
     "8": 1,
     "9": 1,
-    "10": 1
+    "10": 1,
+    "25": 1,
+    "26": 1,
+    "27": 1,
+    "28": 1,
+    "29": 1,
+    "30": 1,
+    "31": 1,
+    "32": 1
   },
   "_draftReady": true,
-  "_reservedPages": [
-    25,
-    26,
-    27,
-    28,
-    29,
-    30,
-    31,
-    32
-  ],
   "_articles": {
     "3ec05efa-25f2-47ec-b5e5-40c24b64793b": {
       "title": "Iglesia de lourdes",
@@ -67,6 +97,11 @@
     "132cbb8a-806d-46a9-a2ee-ccdecf0da17f": {
       "title": "Iglesia lourdes",
       "start": 3,
+      "count": 8
+    },
+    "ddf404f8-7416-4111-aebd-dc950c5d13f2": {
+      "title": "Cerveceria quilmes",
+      "start": 25,
       "count": 8
     }
   }
