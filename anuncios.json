@@ -1,6 +1,12 @@
 {
+  "1": {
+    "name": "Iglesia de lourdes · 1/1",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/d094b145-aa62-4c7a-a8ee-d5641ac400ba.webp"
+  },
   "_pages": 32,
-  "_layouts": {},
+  "_layouts": {
+    "1": 1
+  },
   "_draftReady": true,
   "_reservedPages": [
     3,
@@ -20,5 +26,11 @@
     31,
     32
   ],
-  "_articles": {}
+  "_articles": {
+    "3ec05efa-25f2-47ec-b5e5-40c24b64793b": {
+      "title": "Iglesia de lourdes",
+      "start": 1,
+      "count": 1
+    }
+  }
 }
