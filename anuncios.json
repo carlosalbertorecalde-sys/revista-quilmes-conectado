@@ -3,20 +3,52 @@
     "name": "Iglesia de lourdes · 1/1",
     "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/d094b145-aa62-4c7a-a8ee-d5641ac400ba.webp"
   },
+  "13": {
+    "name": "Iglesia lourdes · 1/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/db1af1dc-da70-41dc-b1c7-a083a6afd19f.webp"
+  },
+  "19": {
+    "name": "Iglesia lourdes · 2/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/6ebb8625-8d27-4ad2-a361-60e4005d04da.webp"
+  },
+  "25": {
+    "name": "Iglesia lourdes · 3/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/49918665-c7b7-4d70-9c56-b2dcd38c3851.webp"
+  },
+  "31": {
+    "name": "Iglesia lourdes · 4/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/c928ca8b-0860-426c-89aa-eff7035683cf.webp"
+  },
+  "37": {
+    "name": "Iglesia lourdes · 5/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/d50acbee-b2d8-4f1a-b200-7a8e84832f3e.webp"
+  },
+  "43": {
+    "name": "Iglesia lourdes · 6/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/cac5d3e9-1b33-4893-8ba1-b53b3a27ad5b.webp"
+  },
+  "49": {
+    "name": "Iglesia lourdes · 7/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/a4d9e8ec-3057-4db4-807a-7e012f2095f5.webp"
+  },
+  "55": {
+    "name": "Iglesia lourdes · 8/8",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/562af3f0-a807-44e6-bd67-2a3823b82a04.webp"
+  },
   "_pages": 32,
   "_layouts": {
-    "1": 1
+    "1": 1,
+    "3": 1,
+    "4": 1,
+    "5": 1,
+    "6": 1,
+    "7": 1,
+    "8": 1,
+    "9": 1,
+    "10": 1
   },
   "_draftReady": true,
   "_reservedPages": [
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
     25,
     26,
     27,
@@ -31,6 +63,11 @@
       "title": "Iglesia de lourdes",
       "start": 1,
       "count": 1
+    },
+    "132cbb8a-806d-46a9-a2ee-ccdecf0da17f": {
+      "title": "Iglesia lourdes",
+      "start": 3,
+      "count": 8
     }
   }
 }
