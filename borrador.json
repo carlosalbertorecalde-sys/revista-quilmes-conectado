@@ -4,11 +4,11 @@
     "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/ab57bb29-b320-ae3f-1951-bda42010d06a.webp",
     "contacts": {}
   },
-  "55": {
+  "49": {
     "name": "Contraportada · 1/1",
     "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/9b92ac8e-ad4d-424a-90bd-32c1209a2e55.webp"
   },
-  "_pages": 10,
+  "_pages": 9,
   "_layouts": {
     "1": 1,
     "2": 2,
@@ -18,14 +18,13 @@
     "6": 2,
     "7": 2,
     "8": 2,
-    "9": 2,
-    "10": 1
+    "9": 1
   },
   "_draftReady": true,
   "_articles": {
     "51a35089-9910-4664-87f7-a34ad317a118": {
       "title": "Contraportada",
-      "start": 10,
+      "start": 9,
       "count": 1,
       "kind": "back-cover"
     }
