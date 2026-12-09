@@ -254,10 +254,24 @@ function fixturePdf(){
  await page.locator('#emptyPageSelect').selectOption('12');await page.locator('#emptyFill').click();await page.locator('#smartFiles').setInputFiles([file('reserved-fill.png',v)]);
  await page.waitForFunction(()=>!document.querySelector('#smartSave').disabled);await page.locator('#smartSave').click();await page.waitForFunction(()=>document.querySelector('#smartStatus').classList.contains('qc-save-success')&&document.querySelector('#smartStatus').textContent.includes('1 imágenes guardadas. Total de la revista:'));
  assert.equal(draft[67].name,'reserved-fill');assert.deepEqual(draft._reservedPages,[13]);await page.locator('#smartClose').click();
- await page.locator('#quickDeletePage').selectOption('12');await page.locator('#quickDelete').click();
- await page.waitForFunction(()=>document.querySelector('#quickDeleteStatus').textContent.includes('Página 12 eliminada'));
- assert.ok(!Object.values(draft).some(x=>x?.name==='reserved-fill'));assert.equal(draft[7].name,'Keep');assert.deepEqual(draft._reservedPages,[12]);assert.deepEqual(current,{_pages:2,_layouts:{1:1}});
- console.log('OK: reserve multiple pages, skip reservations, reject occupied pages, release, fill and delete one page safely');
+ assert.equal(await page.locator('#quickDeletePage option[value="12"]').isDisabled(),true);
+ assert.equal(await page.locator('#quickDeletePage option[value="13"]').isDisabled(),true);
+ assert.equal(await page.locator('#quickDeletePage option[value="14"]').isDisabled(),false);
+ const selectorRegression=await page.evaluate(()=>{
+  const original=manifest;
+  try{
+   manifest={_pages:10,_layouts:{1:1,10:1},1:{name:'Publicidad',image:'anuncios/ad.webp'},55:{name:'Contraportada',image:'anuncios/back.webp'},_articles:{back:{title:'Contraportada',kind:'back-cover',start:10,count:1}}};
+   drawReservations();
+   const options=Array.from(document.querySelector('#quickDeletePage').options).filter(o=>!o.disabled).map(o=>Number(o.value));
+   const after=deleteEmptyDraftPage(manifest,2);
+   return {options,pages:after._pages,back:after._articles.back.start,images:Object.keys(after).filter(k=>/^\\d+$/.test(k)).length};
+  }finally{manifest=original;drawReservations()}
+ });
+ assert.deepEqual(selectorRegression,{options:[2,3,4,5,6,7,8,9],pages:9,back:9,images:2});
+ await page.locator('#quickDeletePage').selectOption('14');await page.locator('#quickDelete').click();
+ await page.waitForFunction(()=>document.querySelector('#quickDeleteStatus').textContent.includes('Página 14 eliminada'));
+ assert.ok(Object.values(draft).some(x=>x?.name==='reserved-fill'));assert.equal(draft[7].name,'Keep');assert.deepEqual(draft._reservedPages,[13]);assert.deepEqual(current,{_pages:2,_layouts:{1:1}});
+ console.log('OK: empty page selector before back cover, safe renumber, occupied and reserved pages protected');
  assert.equal(await page.locator('#folderOpen').isVisible(),false);
  await page.evaluate(()=>{window.qcNativeFolderEnabled=true;window.qcNativeFolderReady()});
  assert.equal(await page.locator('#folderOpen').isVisible(),true);
