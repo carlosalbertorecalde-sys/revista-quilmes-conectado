@@ -264,10 +264,10 @@ function fixturePdf(){
    drawReservations();
    const options=Array.from(document.querySelector('#quickDeletePage').options).filter(o=>!o.disabled).map(o=>Number(o.value));
    const after=deleteEmptyDraftPage(manifest,2);
-   return {options,pages:after._pages,back:after._articles.back.start,images:Object.keys(after).filter(k=>/^\\d+$/.test(k)).length};
+   return {options,pages:after._pages,back:after._articles.back.start,images:Object.keys(after).filter(k=>String(Number(k))===k && Number(k)>0).length,ad:after[1]?.name,cover:after[49]?.name};
   }finally{manifest=original;drawReservations()}
  });
- assert.deepEqual(selectorRegression,{options:[2,3,4,5,6,7,8,9],pages:9,back:9,images:2});
+ assert.deepEqual(selectorRegression,{options:[2,3,4,5,6,7,8,9],pages:9,back:9,images:2,ad:'Publicidad',cover:'Contraportada'});
  await page.locator('#quickDeletePage').selectOption('14');await page.locator('#quickDelete').click();
  await page.waitForFunction(()=>document.querySelector('#quickDeleteStatus').textContent.includes('Página 14 eliminada'));
  assert.ok(Object.values(draft).some(x=>x?.name==='reserved-fill'));assert.equal(draft[7].name,'Keep');assert.deepEqual(draft._reservedPages,[13]);assert.deepEqual(current,{_pages:2,_layouts:{1:1}});
