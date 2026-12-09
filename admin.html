@@ -56,7 +56,7 @@ async function qcConfirmar(head,commit){
 }
 function total(){return Math.max(1,Number(manifest._pages)||25)}function count(p){return Math.max(1,Math.min(6,Number(manifest._layouts?.[p])||2))}function pagesDraw(){const p=Math.min(total(),Number($("page").value)||1);$("pages").value=total();$("page").replaceChildren();for(let i=1;i<=total();i++)$("page").add(new Option("Página "+i,i));$("page").value=p;slotsDraw()}function slotsDraw(){const p=Number($("page").value)||1;$("layout").querySelectorAll("[data-legacy]").forEach(e=>e.remove());if(count(p)>2){const o=new Option("Formato anterior · "+count(p),count(p));o.disabled=true;o.dataset.legacy="1";$("layout").add(o)}$("layout").value=count(p);$("slot").replaceChildren();for(let i=1;i<=count(p);i++)$("slot").add(new Option("Espacio "+i,(p-1)*6+i));draw()}$("page").onchange=slotsDraw;
 let qcFeedbackTimer;function status(t){$('status').textContent=t;let el=$('qcActionFeedback');if(!el){el=document.createElement('div');el.id='qcActionFeedback';el.setAttribute('role','status');el.setAttribute('aria-live','polite');document.body.append(el)}el.textContent=t;el.hidden=false;clearTimeout(qcFeedbackTimer);qcFeedbackTimer=setTimeout(()=>{el.hidden=true},6000)}function bytesToBase64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}function decode64(s){return decodeURIComponent(Array.from(atob(s.replace(/\s/g,'')),c=>'%'+c.charCodeAt(0).toString(16).padStart(2,'0')).join(''))}function encode64(s){return bytesToBase64(new TextEncoder().encode(s))}
-async function request(path,opts={}){if(!BRANCH)throw Error('Administración de pruebas sin conexión al repositorio publicado.');const res=await fetch(api+path,{...opts,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(opts.headers||{})}});if(res.status===404&&opts.allow404)return null;const body=await res.json().catch(()=>({}));if(!res.ok)throw Error('GitHub '+res.status+': '+(body.message||'No se pudo completar'));return body}
+async function request(path,opts={}){if(!BRANCH)throw Error('Administración de pruebas sin conexión al repositorio publicado.');const res=await fetch(api+path,{...opts,cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(opts.headers||{})}});if(res.status===404&&opts.allow404)return null;const body=await res.json().catch(()=>({}));if(!res.ok)throw Error('GitHub '+res.status+': '+(body.message||'No se pudo completar'));return body}
 function editionIdValid(id){return typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)}
 function scheduleManifest(m,at,makeId=()=>crypto.randomUUID()){
  const id=editionIdValid(m._editionId)?m._editionId:makeId();
@@ -71,7 +71,7 @@ function visibleMagazineSlot(m,k){
 function activeEditionPath(files,now){
  return files.filter(x=>x.m._publishAt&&Number.isFinite(Date.parse(x.m._publishAt))&&Date.parse(x.m._publishAt)<=now).sort((a,b)=>Date.parse(b.m._publishAt)-Date.parse(a.m._publishAt))[0]?.path||'anuncios.json';
 }
-async function resolveEditions(){const files=await Promise.all(['anuncios.json','borrador.json'].map(async path=>{const d=await request(path+'?ref='+BRANCH,{allow404:true});return {path,m:d?JSON.parse(decode64(d.content)):{}}}));const now=Date.now();const active=activeEditionPath(files,now);const next=files.find(x=>x.path!==active);window.qcActiveEdition=active;window.qcArchived=!!(next.m._publishAt&&Date.parse(next.m._publishAt)<=now)|| (active==='borrador.json'&&next.path==='anuncios.json'&&!next.m._publishAt&&next.m._draftReady!==true);$('edition').options[0].value=active;$('edition').options[1].value=next.path;editionPath=active;$('edition').value=active;if(window.qcArchived){$('edition').options[1].textContent='Próxima edición (anterior archivada: vaciar antes de reutilizar)'}else $('edition').options[1].textContent='Próxima edición (borrador)';}function scheduleDraw(){const next=editionPath===$('edition').options[1].value;$('publishDate').disabled=!next;$('scheduleEdition').disabled=!next;$('cancelSchedule').disabled=!next;$('publishDate').value=manifest._publishAt?.slice(0,10)||'';$('scheduleInfo').textContent=manifest._publishAt?'Fecha guardada: '+manifest._publishAt.slice(0,10)+' · 00:00 Argentina':'Sin programación';}async function load(){const data=await request(editionPath+'?ref='+BRANCH,{allow404:true});manifestSha=data?.sha||null;manifest=data?JSON.parse(decode64(data.content)):{_pages:25,_layouts:{}};if(!manifest||typeof manifest!=='object'||Array.isArray(manifest))manifest={};connected=true;$('edition').disabled=false;$('previewEdition').disabled=false;pagesDraw();scheduleDraw();drawHomeCover();for(const id of ['pageUp','pageDown','deletePage'])$(id).disabled=false;$('addPage').disabled=false;$('clearEdition').disabled=false;$('savePages').disabled=false;$('saveLayout').disabled=false;$('smartOpen').disabled=false;$('folderOpen').disabled=false;$('articleOpen').disabled=false;$('publish').disabled=false;$('remove').disabled=false;draw();status('Conectado. Podés publicar, reemplazar o eliminar anuncios.');window.qcOpenAdvertisers?.()}
+async function resolveEditions(){const files=await Promise.all(['anuncios.json','borrador.json'].map(async path=>{const d=await request(path+'?ref='+BRANCH,{allow404:true});return {path,m:d?JSON.parse(decode64(d.content)):{}}}));const now=Date.now();const active=activeEditionPath(files,now);const next=files.find(x=>x.path!==active);window.qcActiveEdition=active;window.qcArchived=!!(next.m._publishAt&&Date.parse(next.m._publishAt)<=now)|| (active==='borrador.json'&&next.path==='anuncios.json'&&!next.m._publishAt&&next.m._draftReady!==true);$('edition').options[0].value=active;$('edition').options[1].value=next.path;editionPath=active;$('edition').value=active;if(window.qcArchived){$('edition').options[1].textContent='Próxima edición (anterior archivada: vaciar antes de reutilizar)'}else $('edition').options[1].textContent='Próxima edición (borrador)';}function scheduleDraw(){const next=editionPath===$('edition').options[1].value;$('publishDate').disabled=!next;$('scheduleEdition').disabled=!next;$('cancelSchedule').disabled=!next;$('publishDate').value=manifest._publishAt?.slice(0,10)||'';$('scheduleInfo').textContent=manifest._publishAt?'Fecha guardada: '+manifest._publishAt.slice(0,10)+' · 00:00 Argentina':'Sin programación';}async function load(confirmed=null){const target=editionPath;const data=confirmed||await request(target+'?ref='+encodeURIComponent(BRANCH),{allow404:true});if(target!==editionPath)throw Error('La edición seleccionada cambió durante la recarga.');manifestSha=data?.sha||null;manifest=data?JSON.parse(decode64(data.content)):{_pages:25,_layouts:{}};if(!manifest||typeof manifest!=='object'||Array.isArray(manifest))manifest={};connected=true;$('edition').disabled=false;$('previewEdition').disabled=false;pagesDraw();scheduleDraw();drawHomeCover();for(const id of ['pageUp','pageDown','deletePage'])$(id).disabled=false;$('addPage').disabled=false;$('clearEdition').disabled=false;$('savePages').disabled=false;$('saveLayout').disabled=false;$('smartOpen').disabled=false;$('folderOpen').disabled=false;$('articleOpen').disabled=false;$('publish').disabled=false;$('remove').disabled=false;draw();status('Conectado. Podés publicar, reemplazar o eliminar anuncios.');window.qcOpenAdvertisers?.()}
 $('edition').onchange=async()=>{if(!connected)return;if($('publish').disabled||$('slot').disabled){$('edition').value=editionPath;return}const previous=editionPath;editionPath=$('edition').value;const ids=['edition','connect','publish','remove','slot','page','savePages','saveLayout','addPage','clearEdition','pageUp','pageDown','deletePage','previewEdition'];ids.forEach(id=>$(id).disabled=true);try{await load();status(editionPath===$('edition').options[1].value?'Editando borrador: la revista pública no cambia.':'Editando edición publicada.')}catch(e){editionPath=previous;$('edition').value=previous;status('Error: '+e.message)}finally{ids.forEach(id=>$(id).disabled=false)}};
 $('previewEdition').onclick=()=>{if(!connected)return;const frame=document.createElement('iframe'),overlay=document.createElement('div'),close=document.createElement('button');overlay.style.cssText='position:fixed;inset:0;z-index:2000;background:white;display:block;overflow:hidden';close.textContent='Cerrar';close.style.cssText='position:absolute;top:8px;right:8px;z-index:2;margin:0;padding:6px 12px;font-size:12px;border-radius:20px;background:#12664be6;color:white';const nativeMode=active=>{if(window.qcNativePreviewEnabled)window.prompt('QC_PREVIEW_MODE',active?'open':'close')};const dismiss=()=>{overlay.remove();nativeMode(false)};close.onclick=dismiss;frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0';frame.onload=async()=>{try{const preview=structuredClone(manifest),signed=await qcVista(Object.values(preview).map(x=>x?.image));for(const x of Object.values(preview))if(qcR2Ref(x?.image))x.image=signed.get(x.image);frame.contentWindow.postMessage({type:'qc-preview',manifest:preview},location.origin)}catch(e){status(e.message);dismiss()}};frame.src='./index.html?preview=1';overlay.append(close,frame);document.body.append(overlay);nativeMode(true)};
 const contactFields={};for(const [k,label] of Object.entries(qcContacts.labels)){const wrap=document.createElement('label'),field=document.createElement('input');wrap.textContent=label;field.id='adContact-'+k;field.maxLength=k==='maps'?1000:200;field.placeholder=k==='whatsapp'?'54911…':k==='instagram'||k==='facebook'?'Usuario o enlace del perfil':'';wrap.append(field);$('adContactFields').append(wrap);contactFields[k]=field}
@@ -104,6 +104,7 @@ async function saveManifest(next){
   const strip=m=>{const copy={...m};delete copy._publishAt;delete copy._editionId;return JSON.stringify(copy)};
   if(strip(current.m)!==strip(next))throw Error('Cancelá la programación antes de cambiar el contenido.');
  }
+ if(target!==active&&!current.m._publishAt&&!window.qcArchived)next=keepBackCoverLast(next);
  const parent=await smartGit('git/commits/'+head);
  const tree=await smartGit('git/trees','POST',{base_tree:parent.tree.sha,tree:[{path:target,mode:'100644',type:'blob',content:JSON.stringify(next,null,2)+'\n'}]});
  const commit=await smartGit('git/commits','POST',{message:'Actualizar configuración de la revista',tree:tree.sha,parents:[head]});
@@ -134,6 +135,26 @@ function smartPages(items, random=Math.random){
  return pages;
 }
 
+function keepBackCoverLast(m){
+ const entries=Object.entries(m._articles||{}).filter(([,a])=>a.kind==='back-cover'||String(a.title||'').trim().toLowerCase()==='contraportada');
+ if(!entries.length)return m;
+ if(entries.length!==1)throw Error('Debe haber una sola contraportada.');
+ const [id,a]=entries[0],total=Number(m._pages),p=Number(a.start);
+ if(a.count!==1||!Number.isInteger(total)||total<1||total>10000||!Number.isInteger(p)||p<1||p>total||Number(m._layouts?.[p])!==1||!m[(p-1)*6+1]||Array.from({length:5},(_,i)=>m[(p-1)*6+i+2]).some(Boolean))throw Error('Contraportada inválida: debe ocupar una página completa.');
+ if(p===total)return {...m,_articles:{...m._articles,[id]:{...a,kind:'back-cover'}}};
+ const map=old=>old===p?total:old>p?old-1:old;
+ const next={...m,_layouts:{},_articles:{}};
+ for(const k of Object.keys(next))if(/^\d+$/.test(k))delete next[k];
+ for(const [k,v] of Object.entries(m))if(/^\d+$/.test(k)){const n=Number(k),old=Math.ceil(n/6);if(old<1||old>total)throw Error('Espacio fuera de la revista.');next[(map(old)-1)*6+(n-1)%6+1]=v;}
+ for(let old=1;old<=total;old++)next._layouts[map(old)]=Number(m._layouts?.[old])||2;
+ for(const [key,item] of Object.entries(m._articles||{})){
+  if(key!==id&&item.start<=p&&item.start+item.count-1>=p)throw Error('La contraportada se superpone a un informe.');
+  next._articles[key]={...item,start:map(item.start),...(key===id?{kind:'back-cover'}:{})};
+ }
+ const reserves=reservedPages(m).map(map).sort((a,b)=>a-b);
+ if(reserves.length)next._reservedPages=reserves;else delete next._reservedPages;
+ return next;
+}
 function reservedPages(m){return [...new Set(Array.isArray(m._reservedPages)?m._reservedPages.filter(p=>Number.isInteger(p)&&p>=1&&p<=10000):[])].sort((a,b)=>a-b)}
 function removeReservations(m,pages){const selected=new Set(pages);const rest=reservedPages(m).filter(p=>!selected.has(p));if(rest.length)m._reservedPages=rest;else delete m._reservedPages;return m}
 function pageHasContent(m,p){return Array.from({length:6},(_,i)=>m[(p-1)*6+i+1]).some(Boolean)||!!reservedArticle(m,p)}
@@ -396,6 +417,16 @@ async function smartGit(path,method='GET',body){if(!BRANCH)throw Error('Administ
   }throw Error('GitHub '+res.status+': '+(data.message||'No se pudo completar'));
  }throw Error('Límite temporal de GitHub');
 }
+async function refreshCommittedDraft(path,commit,expected){
+ const exact=await smartRead(()=>request(path+'?ref='+encodeURIComponent(commit)));
+ if(!exact?.sha||JSON.stringify(JSON.parse(decode64(exact.content)))!==JSON.stringify(expected))throw Error('El contenido confirmado no coincide con el guardado.');
+ const head=(await smartRead(()=>smartGit('git/ref/heads/'+encodeURIComponent(BRANCH)))).object.sha;
+ const files=await Promise.all(['anuncios.json','borrador.json'].map(async p=>{const d=await smartRead(()=>request(p+'?ref='+encodeURIComponent(head),{allow404:true}));return {path:p,data:d,m:d?JSON.parse(decode64(d.content)):{}}}));
+ const current=files.find(x=>x.path===path),active=activeEditionPath(files,Date.now());
+ if(!current||current.data?.sha!==exact.sha||active===path||current.m._publishAt||editionPath!==path||window.qcActiveEdition!==active||window.qcArchived)throw Error('Cambió la edición después del guardado. Reconectá antes de editar.');
+ await load(current.data);
+ if(manifestSha!==exact.sha||Number(manifest._pages)!==Number(expected._pages))throw Error('El panel no confirmó la nueva revisión.');
+}
 $('smartSave').onclick=async()=>{
  if(smartBusy||!smartPlan.length||!smartCanEdit()||smartSnapshot.path!==editionPath||smartSnapshot.sha!==manifestSha)return smartMsg('La edición cambió. Cerrá y volvé a seleccionar las imágenes.');
  const articleTitle=$('articleTitle').value.trim(),articleStart=smartMode==='article'?Number($('articleStart').value):null;if(smartMode==='article'&&!articleTitle)return smartMsg('Ingresá el título del informe.');try{if(smartMode!=='article')for(const item of smartItems)item.contacts=qcContacts.normalize(item.contacts)}catch(e){return smartMsg(e.message)}if(!confirm('¿Guardar '+smartItems.length+' imágenes en '+smartPlan.length+' páginas del borrador? No cambia la revista visible.'))return;
@@ -410,12 +441,12 @@ $('smartSave').onclick=async()=>{
   if(!draft||draft.path===active||draft.sha!==smartSnapshot.sha||draft.m._publishAt)throw Error('La edición cambió o está programada. Volvé a cargarla.');
   if(QC_R2&&smartMode==='ads'){stage='comprobar recuperación segura del servidor';await smartRead(()=>qcRequireIdempotentWorker());}
   await qcFolderTransfer.verify(smartItems,editions);
-  const next={...draft.m,_layouts:{...draft.m._layouts},_articles:{...draft.m._articles}};
+  let next={...draft.m,_layouts:{...draft.m._layouts},_articles:{...draft.m._articles}};
   const assigned=smartMode==='partial'?partialPlan(next,smartItems,smartFillPage,smartFillSlot):smartMode==='fill'?manualPagePlan(next,smartItems,smartFillPage):allocatePages(next,smartMode==='article'?smartItems.map(item=>({layout:1,items:[item]})):smartPlan,articleStart);
   next._pages=projectEdition(next,assigned,smartMode)._pages;removeReservations(next,assigned.map(x=>x.page));
   for(const k of Object.keys(next._layouts))if(Number(k)>next._pages)delete next._layouts[k];
   const tree=[],batchId=crypto.randomUUID(),recoverable=QC_R2&&smartMode==='ads',checkpoint=recoverable?qcRecoveryRead(draft.path,draft.sha):{};
-  if(smartMode==='article')next._articles[batchId]={title:articleTitle,start:articleStart,count:assigned.length};
+  if(smartMode==='article')next._articles[batchId]={title:articleTitle,start:articleStart,count:assigned.length,...(articleTitle.toLowerCase()==='contraportada'?{kind:'back-cover'}:{})};
   for(let i=0;i<assigned.length;i++){
    const page=assigned[i],p=page.page;next._layouts[p]=page.layout;
    for(let j=0;j<page.items.length;j++){
@@ -438,6 +469,7 @@ $('smartSave').onclick=async()=>{
     if(n<smartItems.length)await new Promise(r=>setTimeout(r,1250));
    }
   }
+  next=keepBackCoverLast(next);
   // Create all files and the new manifest in one commit, without forcing the branch.
   stage='preparar guardado en GitHub';
   const parent=await smartRead(()=>smartGit('git/commits/'+head));
@@ -450,7 +482,7 @@ $('smartSave').onclick=async()=>{
   try{await qcConfirmar(head,commit.sha);committed=true;if(recoverable)qcRecoveryClear(draft.path,draft.sha)}catch(e){if(e instanceof TypeError)confirmationUncertain=true;throw e}
   stage='recargar el borrador';
   const pendingMarks=await qcFolderTransfer.mark(smartItems);
-  await load();smartSnapshot={path:editionPath,sha:manifestSha};smartClear();smartSuccess(n,next._pages,pendingMarks);
+  await refreshCommittedDraft(draft.path,commit.sha,next);smartSnapshot={path:editionPath,sha:manifestSha};smartClear();smartSuccess(n,Number(manifest._pages),pendingMarks);
  }catch(e){if(committed||confirmationUncertain)connected=false;smartMsg((committed?'El borrador se guardó, pero no se pudo recargar. Reconectá antes de repetir: ':confirmationUncertain?'No se confirmó la carga. Resultado incierto del guardado final: cerrá, reconectá y revisá el borrador antes de repetir. ':'No se confirmó la carga. Revisá el borrador antes de reintentar: ')+e.message+' · Etapa: '+stage+' · Imágenes confirmadas: '+n+' de '+smartItems.length+(QC_R2&&!committed&&!confirmationUncertain?' · Si mantenés esta pantalla y el borrador no cambió, el próximo intento reutilizará las referencias confirmadas. '+(smartMode==='ads'&&checkpointAvailable?'También podés volver a seleccionar los mismos archivos dentro de una hora, con el borrador sin cambios. ':'')+'Una respuesta de subida perdida puede dejar un archivo sin asociar.':''))}
  finally{smartBusy=false;$('smartFolderFiles').disabled=false;$('smartAddMore').disabled=false;$('smartReset').disabled=false;$('smartFiles').disabled=false;$('smartClose').disabled=false;$('articleTitle').disabled=false;$('articleStart').disabled=false;$('smartMix').disabled=['fill','partial'].includes(smartMode)||committed||!smartItems.length;$('smartSave').disabled=committed||confirmationUncertain||!smartItems.length}
 };
@@ -496,10 +528,27 @@ $('partialFill').onclick=()=>{const [p,slot]=$('partialSelect').value.split(':')
 $('emptyFill').onclick=()=>{const p=Number($('emptyPageSelect').value);if(emptyMagazinePages(manifest).includes(p)&&!reservedArticle(manifest,p))openSmart('fill',p)};
 $('emptyArticle').onclick=()=>{const p=Number($('emptyPageSelect').value);if(emptyMagazinePages(manifest).includes(p)&&!reservedArticle(manifest,p))openSmart('article',p)};
 
+function deleteEmptyDraftPage(m,p){
+ const total=Number(m._pages)||25;
+ if(!Number.isInteger(p)||p<1||p>total||total<=1||total>10000)throw Error('Página inválida.');
+ if(pageHasContent(m,p)||reservedPages(m).includes(p))throw Error('La página está ocupada o reservada. No se eliminó nada.');
+ const next={...m,_pages:total-1,_layouts:{},_articles:{}};
+ const map=old=>old>p?old-1:old;
+ for(const k of Object.keys(next))if(/^\d+$/.test(k))delete next[k];
+ for(const [k,v] of Object.entries(m))if(/^\d+$/.test(k)){
+  const n=Number(k),old=Math.ceil(n/6);if(old<1||old>total||old===p)throw Error('Espacio inválido. No se eliminó nada.');
+  next[(map(old)-1)*6+(n-1)%6+1]=v;
+ }
+ for(let old=1;old<=total;old++)if(old!==p)next._layouts[map(old)]=Number(m._layouts?.[old])||2;
+ for(const [id,a] of Object.entries(m._articles||{}))next._articles[id]={...a,start:map(a.start)};
+ if(!Object.keys(next._articles).length)delete next._articles;
+ const reserves=reservedPages(m).map(map);if(reserves.length)next._reservedPages=reserves;else delete next._reservedPages;
+ return keepBackCoverLast(next);
+}
 function emptyBeforeArticle(m){const last=Math.max(0,...Object.values(m._articles||{}).map(a=>a.start+a.count-1)),occupied=new Set(Object.keys(m).filter(k=>/^\d+$/.test(k)&&m[k]).map(k=>Math.ceil(Number(k)/6)));return Array.from({length:last},(_,i)=>i+1).filter(p=>!occupied.has(p))}
 function drawArticleList(){const root=$('articleList');root.replaceChildren();const entries=Object.entries(manifest._articles||{});if(!entries.length)return;const h=document.createElement('h3');h.textContent='Informes reservados';root.append(h);for(const [id,a] of entries){const row=document.createElement('div'),label=document.createElement('p');label.textContent=a.title+' · páginas '+a.start+'–'+(a.start+a.count-1);row.append(label);const move=document.createElement('button');move.textContent='Mover informe';move.onclick=()=>{if(!smartCanEdit())return status('Usá el borrador sin programación.');const raw=prompt('Nueva página de inicio',String(a.start));if(raw===null)return;const dest=Number(raw);if(dest===a.start)return;try{const next=relocateArticle(manifest,id,dest);if(confirm('¿Mover el informe a las páginas '+dest+'–'+(dest+a.count-1)+'?'))configSave(next)}catch(e){status(e.message)}};const del=document.createElement('button');del.textContent='Quitar informe completo';del.className='danger';del.onclick=()=>{if(!smartCanEdit())return status('Usá el borrador sin programación.');if(confirm('¿Quitar este informe del borrador? Las otras páginas no se moverán.'))configSave(relocateArticle(manifest,id,null))};row.append(move,del);root.append(row)}}
 function relocateArticle(m,id,dest){const a=m._articles[id],next={...m,_articles:{...m._articles},_layouts:{...m._layouts}},items=[];for(let p=a.start;p<a.start+a.count;p++){const slot=(p-1)*6+1;if(!next[slot])throw Error('Informe incompleto; revisá el borrador.');items.push(next[slot]);delete next[slot];delete next._layouts[p]}delete next._articles[id];if(dest!==null){const pages=allocatePages(next,items.map(item=>({layout:1,items:[item]})),dest);for(const page of pages){next[(page.page-1)*6+1]=page.items[0];next._layouts[page.page]=1}next._articles[id]={...a,start:dest};next._pages=Math.max(Number(next._pages)||1,dest+a.count-1);removeReservations(next,pages.map(x=>x.page))}return next}
-for(const id of ['publish','remove','saveLayout','deletePage','pageUp','pageDown']){const original=$(id).onclick;$(id).onclick=function(){const p=Number($('page').value)||1;const reserved=reservedArticle(manifest,p);const shift=id==='deletePage'&&Object.values(manifest._articles||{}).some(a=>a.start>p);const swap=(id==='pageUp'||id==='pageDown')&&reservedArticle(manifest,p+(id==='pageUp'?-1:1));if(reserved||shift||swap)return status('Página reservada o afectaría un informe. Usá Mover informe o Quitar informe completo.');return original.call(this)}}
+for(const id of ['publish','remove','saveLayout','deletePage','pageUp','pageDown']){const original=$(id).onclick;$(id).onclick=function(){const p=Number($('page').value)||1;const reserved=reservedArticle(manifest,p);if(id==='deletePage'){if(!smartCanEdit())return status('Usá el borrador sin programación.');try{const next=deleteEmptyDraftPage(manifest,p);if(confirm('¿Eliminar únicamente la página vacía '+p+' y renumerar las siguientes?'))return configSave(next,'Página vacía eliminada. Informes y publicidades conservados.')}catch(e){return status(e.message)}return;}const shift=false;const swap=(id==='pageUp'||id==='pageDown')&&reservedArticle(manifest,p+(id==='pageUp'?-1:1));if(reserved||shift||swap)return status('Página reservada o afectaría un informe. Usá Mover informe o Quitar informe completo.');return original.call(this)}}
 // Lock navigation during asynchronous manual image uploads, including validation.
 let manualBusy=false;
 async function manualExclusive(action,receiver){if(manualBusy||!connected)return;manualBusy=true;const regions=Array.from(document.querySelectorAll('main > section')),previous=regions.map(x=>x.inert);regions.forEach(x=>x.inert=true);try{return await action.call(receiver)}finally{regions.forEach((x,i)=>x.inert=previous[i]);manualBusy=false}}
