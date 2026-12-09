@@ -5,10 +5,14 @@
     "contacts": {}
   },
   "49": {
+    "name": "Informe de prueba · 1/1",
+    "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/9e0ce5c8-b587-4b87-933f-a02642b54001.webp"
+  },
+  "55": {
     "name": "Contraportada · 1/1",
     "image": "https://revista-quilmes-r2.carlosalbertorecalde.workers.dev/imagenes/qc/9b92ac8e-ad4d-424a-90bd-32c1209a2e55.webp"
   },
-  "_pages": 9,
+  "_pages": 10,
   "_layouts": {
     "1": 1,
     "2": 2,
@@ -18,15 +22,21 @@
     "6": 2,
     "7": 2,
     "8": 2,
-    "9": 1
+    "9": 1,
+    "10": 1
   },
   "_draftReady": true,
   "_articles": {
     "51a35089-9910-4664-87f7-a34ad317a118": {
       "title": "Contraportada",
-      "start": 9,
+      "start": 10,
       "count": 1,
       "kind": "back-cover"
+    },
+    "c17c9b41-75a5-4f91-bc06-df7b96cfcfab": {
+      "title": "Informe de prueba",
+      "start": 9,
+      "count": 1
     }
   }
 }
