@@ -24,17 +24,23 @@ def active_selection(root, now):
             m=json.loads(p.read_text()); files.append((name,m,stamp(m.get("_publishAt"))))
     if not files or files[0][0]!="anuncios.json": raise ValueError("Sin publicación")
     candidates=[x for x in files if x[2] and x[2]<=now]
-    name,m,_=max(candidates,key=lambda x:x[2]) if candidates else files[0]
+    name,m,published_at=max(candidates,key=lambda x:x[2]) if candidates else files[0]
     if name=="borrador.json" and not candidates: raise ValueError("Borrador no publicado")
     cover=m.get("_cover") or {}; month=cover.get("month")
-    if not isinstance(month,str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])",month): raise ValueError("Sin mes de portada")
+    if not isinstance(month,str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])",month):
+        month=(published_at or now).astimezone(timezone(timedelta(hours=-3))).strftime("%Y-%m")
     allowed=[]
     for p in range(1,min(10000,int(m.get("_pages",25)))+1):
         if int(m.get("_layouts",{}).get(str(p),2))!=1: continue
         r=(m.get(str((p-1)*6+1)) or {}).get("image")
         if isinstance(r,str) and (REF.fullmatch(r) or R2REF.fullmatch(r)) and r not in allowed: allowed.append(r)
     first=next((r for r in (cover.get("overrideImage"),cover.get("autoImage")) if r in allowed),None)
-    if not first: raise ValueError("Sin portada válida")
+    if not first:
+        # A complete first page is the default cover; never use a future draft.
+        page_one=(m.get("1") or {}).get("image")
+        if int(m.get("_layouts",{}).get("1",2))==1 and page_one in allowed:
+            first=page_one
+        else: raise ValueError("Sin portada válida")
     refs=[first]+[r for r in allowed if r!=first][:5]
     upcoming=[at for _,_,at in files if at and at>now]
     # Do not serve old preview past a scheduled transition. Refresh before expiration.

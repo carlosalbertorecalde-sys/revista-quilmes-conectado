@@ -23,6 +23,24 @@ class PreviewTest(unittest.TestCase):
    for img in j["images"]:
     with Image.open(io.BytesIO(base64.b64decode(img))) as mini:self.assertLessEqual(max(mini.size),560)
    self.assertEqual(q.package(root,now,reader=reader,previous=j),data)
+ def test_automatic_cover_after_scheduled_transition(self):
+  now=datetime(2026,12,9,3,17,tzinfo=timezone.utc)
+  with tempfile.TemporaryDirectory() as td:
+   root=Path(td)
+   old={"_pages":1,"_layouts":{"1":1},"1":{"image":"anuncios/old.jpg"},"_publishAt":"2026-12-01T00:00:00-03:00"}
+   new={"_pages":2,"_layouts":{"1":1,"2":1},"1":{"image":"anuncios/new.jpg"},"7":{"image":"anuncios/second.jpg"},"_publishAt":"2026-12-09T00:00:00-03:00"}
+   (root/"anuncios.json").write_text(json.dumps(old));(root/"borrador.json").write_text(json.dumps(new))
+   self.assertEqual(q.active_selection(root,now-timedelta(hours=1))[1],["anuncios/old.jpg"])
+   month,refs,_,_=q.active_selection(root,now)
+   self.assertEqual(month,"2026-12");self.assertEqual(refs,["anuncios/new.jpg","anuncios/second.jpg"])
+   new["_cover"]={"month":"2026-12","overrideImage":"anuncios/second.jpg"}
+   (root/"borrador.json").write_text(json.dumps(new))
+   self.assertEqual(q.active_selection(root,now)[1][0],"anuncios/second.jpg")
+ def test_automatic_cover_requires_full_first_page(self):
+  with tempfile.TemporaryDirectory() as td:
+   root=Path(td)
+   (root/"anuncios.json").write_text(json.dumps({"_pages":2,"_layouts":{"1":2,"2":1},"1":{"image":"anuncios/ad.jpg"},"7":{"image":"anuncios/article.jpg"}}))
+   with self.assertRaises(ValueError):q.active_selection(root,datetime.now(timezone.utc))
  def test_missing_cover_fails_closed(self):
   with tempfile.TemporaryDirectory() as td:
    root=Path(td);(root/"anuncios.json").write_text("{}")
