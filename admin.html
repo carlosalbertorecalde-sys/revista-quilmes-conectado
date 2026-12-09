@@ -408,7 +408,7 @@ async function qcRecoveryValidate(ref){
 }
 async function smartGit(path,method='GET',body){if(!BRANCH)throw Error('Administración de pruebas sin conexión al repositorio publicado.');
  for(let attempt=0;attempt<3;attempt++){
-  const res=await fetch(gitBase+path,{method,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const res=await fetch(gitBase+path,{method,cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
   const data=await res.json().catch(()=>({}));if(res.ok)return data;
   if((res.status===429||res.status===403)&&(/rate limit|secondary/i.test(data.message||'')||res.headers.get('Retry-After'))&&attempt<2){
    const reset=res.headers.get('X-RateLimit-Remaining')==='0'?Math.ceil(Number(res.headers.get('X-RateLimit-Reset'))-Date.now()/1000):0;
@@ -420,12 +420,20 @@ async function smartGit(path,method='GET',body){if(!BRANCH)throw Error('Administ
 async function refreshCommittedDraft(path,commit,expected){
  const exact=await smartRead(()=>request(path+'?ref='+encodeURIComponent(commit)));
  if(!exact?.sha||JSON.stringify(JSON.parse(decode64(exact.content)))!==JSON.stringify(expected))throw Error('El contenido confirmado no coincide con el guardado.');
- const head=(await smartRead(()=>smartGit('git/ref/heads/'+encodeURIComponent(BRANCH)))).object.sha;
- const files=await Promise.all(['anuncios.json','borrador.json'].map(async p=>{const d=await smartRead(()=>request(p+'?ref='+encodeURIComponent(head),{allow404:true}));return {path:p,data:d,m:d?JSON.parse(decode64(d.content)):{}}}));
- const current=files.find(x=>x.path===path),active=activeEditionPath(files,Date.now());
- if(!current||current.data?.sha!==exact.sha||active===path||current.m._publishAt||editionPath!==path||window.qcActiveEdition!==active||window.qcArchived)throw Error('Cambió la edición después del guardado. Reconectá antes de editar.');
- await load(current.data);
- if(manifestSha!==exact.sha||Number(manifest._pages)!==Number(expected._pages))throw Error('El panel no confirmó la nueva revisión.');
+ for(let attempt=0;attempt<4;attempt++){
+  if(editionPath!==path||window.qcArchived)throw Error('Cambió la selección de edición. Reconectá antes de editar.');
+  const head=(await smartRead(()=>smartGit('git/ref/heads/'+encodeURIComponent(BRANCH)))).object.sha;
+  const files=await Promise.all(['anuncios.json','borrador.json'].map(async p=>{const d=await smartRead(()=>request(p+'?ref='+encodeURIComponent(head),{allow404:true}));return {path:p,data:d,m:d?JSON.parse(decode64(d.content)):{}}}));
+  const current=files.find(x=>x.path===path),active=activeEditionPath(files,Date.now());
+  if(!current||active===path||current.m._publishAt||editionPath!==path||window.qcActiveEdition!==active||window.qcArchived)throw Error('Cambió la edición después del guardado. Reconectá antes de editar.');
+  if(current.data?.sha===exact.sha){
+   await load(current.data);
+   if(manifestSha!==exact.sha||Number(manifest._pages)!==Number(expected._pages))throw Error('El panel no confirmó la nueva revisión.');
+   return;
+  }
+  if(attempt<3){smartMsg('Guardado confirmado. Actualizando el panel…');await new Promise(r=>setTimeout(r,400*(attempt+1)));}
+ }
+ throw Error('No se pudo verificar la revisión vigente del borrador. Reconectá antes de editar.');
 }
 $('smartSave').onclick=async()=>{
  if(smartBusy||!smartPlan.length||!smartCanEdit()||smartSnapshot.path!==editionPath||smartSnapshot.sha!==manifestSha)return smartMsg('La edición cambió. Cerrá y volvé a seleccionar las imágenes.');
