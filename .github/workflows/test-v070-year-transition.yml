@@ -1,0 +1,19 @@
+name: QC V070 simulación aislada cambio de año
+on:
+  push:
+    branches: [test/v070-month-transition]
+    paths: ['.github/workflows/test-v070-year-transition.yml']
+permissions:
+  contents: read
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Pillow==11.3.0
+      - run: python -m unittest discover -s scripts -p test_v070_year_transition.py -v
+      - run: git diff --exit-code -- anuncios.json borrador.json qc-home-preview.json
