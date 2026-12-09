@@ -14,7 +14,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pin=90be45d0b1cc70751e748a48dc1bb43e22a2da2c
+          pin=2534fecc1c0e543d12ca923b48fbd05d4f705c3a
           for file in admin.html anunciantes-admin.js qc-folder-transfer.js ad-contacts.js admin-session.js anuncios.json borrador.json; do
             curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' --retry 2 --max-time 20 "https://revista-quilmes-conectado.pages.dev/$file" -o "$RUNNER_TEMP/live"
             curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' --retry 2 --max-time 20 "https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/$pin/$file" -o "$RUNNER_TEMP/expected"
@@ -30,3 +30,6 @@ jobs:
             echo "$cache" | grep -Eiq '(^|[[:space:],])no-store([[:space:],]|$)'
             echo "OK no-store $file"
           done
+          curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' --max-time 20 "https://revista-quilmes-conectado.pages.dev/admin" -o "$RUNNER_TEMP/admin-revision"
+          grep -Fq 'Administrador de revista · Revisión web V070-R01' "$RUNNER_TEMP/admin-revision"
+          echo 'OK visible revision V070-R01'
