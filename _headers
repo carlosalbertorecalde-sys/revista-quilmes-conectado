@@ -7,3 +7,17 @@
 /recuperar.js
   Cache-Control: no-store
   X-Content-Type-Options: nosniff
+
+# Owner administration: always fetch current code, never store credentials or HTML in HTTP cache.
+/admin
+  Cache-Control: no-store, max-age=0, must-revalidate
+/admin.html
+  Cache-Control: no-store, max-age=0, must-revalidate
+/anunciantes-admin.js
+  Cache-Control: no-store, max-age=0, must-revalidate
+/qc-folder-transfer.js
+  Cache-Control: no-store, max-age=0, must-revalidate
+/ad-contacts.js
+  Cache-Control: no-store, max-age=0, must-revalidate
+/admin-session.js
+  Cache-Control: no-store, max-age=0, must-revalidate
