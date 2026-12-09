@@ -14,7 +14,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pin=6a74e78d663699ac957e1a1eb5ebeda0713af314
+          pin=90be45d0b1cc70751e748a48dc1bb43e22a2da2c
           for file in admin.html anunciantes-admin.js qc-folder-transfer.js ad-contacts.js admin-session.js anuncios.json borrador.json; do
             curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' --retry 2 --max-time 20 "https://revista-quilmes-conectado.pages.dev/$file" -o "$RUNNER_TEMP/live"
             curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' --retry 2 --max-time 20 "https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/$pin/$file" -o "$RUNNER_TEMP/expected"
@@ -24,3 +24,9 @@ jobs:
             echo "OK $file $(sha256sum "$RUNNER_TEMP/live" | cut -d' ' -f1)"
           done
           echo 'OK: siete archivos idénticos. Sin escrituras en producción ni compilación.'
+          for file in admin admin.html anunciantes-admin.js?v=qc006-r94 qc-folder-transfer.js ad-contacts.js admin-session.js; do
+            cache=$(curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' --max-time 20 -D - -o /dev/null "https://revista-quilmes-conectado.pages.dev/$file" | tr -d '\r' | awk 'tolower($0) ~ /^http\// {v=""} tolower($0) ~ /^cache-control:/ {v=$0} END {print v}')
+            echo "$file: $cache"
+            echo "$cache" | grep -Eiq '(^|[[:space:],])no-store([[:space:],]|$)'
+            echo "OK no-store $file"
+          done
