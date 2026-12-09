@@ -2,7 +2,9 @@ name: QC miniaturas de Inicio (200 KB)
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 3,15 * * *'
+    # Argentina UTC-3: midnight and bounded retries; retain daytime refresh.
+    - cron: '0,5,10,17 3 * * *'
+    - cron: '17 15 * * *'
   push:
     branches: [main]
     paths: ['anuncios.json','borrador.json','scripts/qc_home_preview.py','.github/workflows/qc-home-preview.yml']
