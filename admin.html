@@ -518,10 +518,27 @@ $('partialFill').onclick=()=>{const [p,slot]=$('partialSelect').value.split(':')
 $('emptyFill').onclick=()=>{const p=Number($('emptyPageSelect').value);if(emptyMagazinePages(manifest).includes(p)&&!reservedArticle(manifest,p))openSmart('fill',p)};
 $('emptyArticle').onclick=()=>{const p=Number($('emptyPageSelect').value);if(emptyMagazinePages(manifest).includes(p)&&!reservedArticle(manifest,p))openSmart('article',p)};
 
+function deleteEmptyDraftPage(m,p){
+ const total=Number(m._pages)||25;
+ if(!Number.isInteger(p)||p<1||p>total||total<=1||total>10000)throw Error('Página inválida.');
+ if(pageHasContent(m,p)||reservedPages(m).includes(p))throw Error('La página está ocupada o reservada. No se eliminó nada.');
+ const next={...m,_pages:total-1,_layouts:{},_articles:{}};
+ const map=old=>old>p?old-1:old;
+ for(const k of Object.keys(next))if(/^\d+$/.test(k))delete next[k];
+ for(const [k,v] of Object.entries(m))if(/^\d+$/.test(k)){
+  const n=Number(k),old=Math.ceil(n/6);if(old<1||old>total||old===p)throw Error('Espacio inválido. No se eliminó nada.');
+  next[(map(old)-1)*6+(n-1)%6+1]=v;
+ }
+ for(let old=1;old<=total;old++)if(old!==p)next._layouts[map(old)]=Number(m._layouts?.[old])||2;
+ for(const [id,a] of Object.entries(m._articles||{}))next._articles[id]={...a,start:map(a.start)};
+ if(!Object.keys(next._articles).length)delete next._articles;
+ const reserves=reservedPages(m).map(map);if(reserves.length)next._reservedPages=reserves;else delete next._reservedPages;
+ return keepBackCoverLast(next);
+}
 function emptyBeforeArticle(m){const last=Math.max(0,...Object.values(m._articles||{}).map(a=>a.start+a.count-1)),occupied=new Set(Object.keys(m).filter(k=>/^\d+$/.test(k)&&m[k]).map(k=>Math.ceil(Number(k)/6)));return Array.from({length:last},(_,i)=>i+1).filter(p=>!occupied.has(p))}
 function drawArticleList(){const root=$('articleList');root.replaceChildren();const entries=Object.entries(manifest._articles||{});if(!entries.length)return;const h=document.createElement('h3');h.textContent='Informes reservados';root.append(h);for(const [id,a] of entries){const row=document.createElement('div'),label=document.createElement('p');label.textContent=a.title+' · páginas '+a.start+'–'+(a.start+a.count-1);row.append(label);const move=document.createElement('button');move.textContent='Mover informe';move.onclick=()=>{if(!smartCanEdit())return status('Usá el borrador sin programación.');const raw=prompt('Nueva página de inicio',String(a.start));if(raw===null)return;const dest=Number(raw);if(dest===a.start)return;try{const next=relocateArticle(manifest,id,dest);if(confirm('¿Mover el informe a las páginas '+dest+'–'+(dest+a.count-1)+'?'))configSave(next)}catch(e){status(e.message)}};const del=document.createElement('button');del.textContent='Quitar informe completo';del.className='danger';del.onclick=()=>{if(!smartCanEdit())return status('Usá el borrador sin programación.');if(confirm('¿Quitar este informe del borrador? Las otras páginas no se moverán.'))configSave(relocateArticle(manifest,id,null))};row.append(move,del);root.append(row)}}
 function relocateArticle(m,id,dest){const a=m._articles[id],next={...m,_articles:{...m._articles},_layouts:{...m._layouts}},items=[];for(let p=a.start;p<a.start+a.count;p++){const slot=(p-1)*6+1;if(!next[slot])throw Error('Informe incompleto; revisá el borrador.');items.push(next[slot]);delete next[slot];delete next._layouts[p]}delete next._articles[id];if(dest!==null){const pages=allocatePages(next,items.map(item=>({layout:1,items:[item]})),dest);for(const page of pages){next[(page.page-1)*6+1]=page.items[0];next._layouts[page.page]=1}next._articles[id]={...a,start:dest};next._pages=Math.max(Number(next._pages)||1,dest+a.count-1);removeReservations(next,pages.map(x=>x.page))}return next}
-for(const id of ['publish','remove','saveLayout','deletePage','pageUp','pageDown']){const original=$(id).onclick;$(id).onclick=function(){const p=Number($('page').value)||1;const reserved=reservedArticle(manifest,p);const shift=id==='deletePage'&&Object.values(manifest._articles||{}).some(a=>a.start>p);const swap=(id==='pageUp'||id==='pageDown')&&reservedArticle(manifest,p+(id==='pageUp'?-1:1));if(reserved||shift||swap)return status('Página reservada o afectaría un informe. Usá Mover informe o Quitar informe completo.');return original.call(this)}}
+for(const id of ['publish','remove','saveLayout','deletePage','pageUp','pageDown']){const original=$(id).onclick;$(id).onclick=function(){const p=Number($('page').value)||1;const reserved=reservedArticle(manifest,p);if(id==='deletePage'){if(!smartCanEdit())return status('Usá el borrador sin programación.');try{const next=deleteEmptyDraftPage(manifest,p);if(confirm('¿Eliminar únicamente la página vacía '+p+' y renumerar las siguientes?'))return configSave(next,'Página vacía eliminada. Informes y publicidades conservados.')}catch(e){return status(e.message)}return;}const shift=false;const swap=(id==='pageUp'||id==='pageDown')&&reservedArticle(manifest,p+(id==='pageUp'?-1:1));if(reserved||shift||swap)return status('Página reservada o afectaría un informe. Usá Mover informe o Quitar informe completo.');return original.call(this)}}
 // Lock navigation during asynchronous manual image uploads, including validation.
 let manualBusy=false;
 async function manualExclusive(action,receiver){if(manualBusy||!connected)return;manualBusy=true;const regions=Array.from(document.querySelectorAll('main > section')),previous=regions.map(x=>x.inert);regions.forEach(x=>x.inert=true);try{return await action.call(receiver)}finally{regions.forEach((x,i)=>x.inert=previous[i]);manualBusy=false}}
