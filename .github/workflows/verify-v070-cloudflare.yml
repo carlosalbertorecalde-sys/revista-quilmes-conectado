@@ -14,7 +14,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pin=c6adf052c4aeeab82a68d875ffc268338af423df
+          pin=9806c332f1300eaf565bc507c2ae94f3d037818f
           for file in admin.html anunciantes-admin.js qc-folder-transfer.js ad-contacts.js admin-session.js anuncios.json borrador.json; do
             curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' --retry 2 --max-time 20 "https://revista-quilmes-conectado.pages.dev/$file" -o "$RUNNER_TEMP/live"
             curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' --retry 2 --max-time 20 "https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/$pin/$file" -o "$RUNNER_TEMP/expected"
