@@ -1,0 +1,24 @@
+name: Verificar publicación Cloudflare V070 sin compilar
+on:
+  push:
+    branches: [verify/v070-cloudflare]
+    paths: ['.github/workflows/verify-v070-cloudflare.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comparar archivos publicados con respaldo aprobado
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin=c6adf052c4aeeab82a68d875ffc268338af423df
+          for file in admin.html anunciantes-admin.js qc-folder-transfer.js ad-contacts.js admin-session.js anuncios.json borrador.json; do
+            curl --fail --silent --show-error --retry 2 --max-time 20 "https://revista-quilmes-conectado.pages.dev/$file" -o "$RUNNER_TEMP/live"
+            curl --fail --silent --show-error --retry 2 --max-time 20 "https://raw.githubusercontent.com/carlosalbertorecalde-sys/revista-quilmes-conectado/$pin/$file" -o "$RUNNER_TEMP/expected"
+            cmp "$RUNNER_TEMP/live" "$RUNNER_TEMP/expected"
+            echo "OK $file $(sha256sum "$RUNNER_TEMP/live" | cut -d' ' -f1)"
+          done
+          echo 'OK: siete archivos idénticos. Sin escrituras en producción ni compilación.'
